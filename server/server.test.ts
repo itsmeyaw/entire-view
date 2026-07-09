@@ -90,3 +90,66 @@ describe("createServer", () => {
     expect(res.headers.get("content-type")).toContain("application/json");
   });
 });
+
+describe("GET /api/session/:checkpointId/:index (#5)", () => {
+  let server: EntireViewServer | undefined;
+
+  afterEach(() => {
+    server?.stop();
+    server = undefined;
+  });
+
+  test("returns a session transcript for a real committed checkpoint", async () => {
+    // The entire-view repo itself carries real committed session data; serve it.
+    const repoDir = join(import.meta.dir, "..");
+    server = createServer({ repoDir, port: 0 });
+
+    // Discover a real (checkpointId, index) from the snapshot.
+    const snapRes = await fetch(new URL("/api/snapshot", server.url));
+    const snapshot = await snapRes.json();
+    const lane = snapshot.lanes.find(
+      (l: { sessions?: unknown[] }) => Array.isArray(l.sessions) && l.sessions.length > 0,
+    );
+    expect(lane).toBeDefined();
+    const session = lane.sessions[0];
+
+    const res = await fetch(
+      new URL(
+        `/api/session/${encodeURIComponent(session.checkpointId)}/${session.index}`,
+        server.url,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+
+    const transcript = await res.json();
+    expect(transcript.session.checkpointId).toBe(session.checkpointId);
+    expect(transcript.session.index).toBe(session.index);
+    expect(Array.isArray(transcript.items)).toBe(true);
+    expect(Array.isArray(transcript.warnings)).toBe(true);
+  });
+
+  test("returns 400 for a non-numeric session index", async () => {
+    const repoDir = join(import.meta.dir, "..");
+    server = createServer({ repoDir, port: 0 });
+
+    const res = await fetch(
+      new URL("/api/session/4c79817c4e8d/not-a-number", server.url),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("returns a fail-soft empty transcript (200) for an unknown checkpoint", async () => {
+    const repoDir = join(import.meta.dir, "..");
+    server = createServer({ repoDir, port: 0 });
+
+    const res = await fetch(
+      new URL("/api/session/ffffffffffff/0", server.url),
+    );
+    // The reader never throws; it returns an empty transcript + warnings.
+    expect(res.status).toBe(200);
+    const transcript = await res.json();
+    expect(transcript.items).toEqual([]);
+    expect(transcript.warnings.length).toBeGreaterThan(0);
+  });
+});

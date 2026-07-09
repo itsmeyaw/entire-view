@@ -15,3 +15,14 @@ const nativeFetch = globalThis.fetch;
 GlobalRegistrator.register();
 
 globalThis.fetch = nativeFetch;
+
+// happy-dom does not implement Element.getAnimations, which base-ui's
+// ScrollArea (used by SessionDetail, #5) calls on a deferred timeout after
+// mount. Without this stub the (passing) tests still emit an unhandled
+// TypeError that dirties the output. Returning an empty animation list is
+// sufficient for component tests that never actually animate.
+if (typeof Element !== "undefined" && !Element.prototype.getAnimations) {
+  Element.prototype.getAnimations = function getAnimations() {
+    return [];
+  };
+}

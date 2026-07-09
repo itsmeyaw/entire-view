@@ -146,6 +146,29 @@ describe("readSnapshot", () => {
     });
   });
 
+  describe("session enrichment (#5)", () => {
+    // The entire-view repo itself carries real committed `entire` data on
+    // `entire/checkpoints/v1`, so we read the snapshot for THIS repo and assert
+    // that lanes with a latest checkpoint are enriched with session summaries.
+    // Kept read-only; no temp repo needed.
+    const repoRoot = join(import.meta.dir, "..", "..");
+
+    test("attaches session summaries to a lane that has a latest checkpoint", async () => {
+      const snapshot = await readSnapshot(repoRoot);
+      const withCheckpoint = snapshot.lanes.find(
+        (l) => l.latestCheckpoint !== undefined,
+      );
+      // This repo has committed checkpoints, so at least one such lane exists.
+      expect(withCheckpoint).toBeDefined();
+      expect(Array.isArray(withCheckpoint?.sessions)).toBe(true);
+      expect((withCheckpoint?.sessions ?? []).length).toBeGreaterThan(0);
+      const session = withCheckpoint?.sessions?.[0];
+      // Full ids, not truncated.
+      expect(session?.checkpointId).toBe(withCheckpoint?.latestCheckpoint?.id);
+      expect(typeof session?.index).toBe("number");
+    });
+  });
+
   describe("on a non-git directory", () => {
     let plainDir: string;
 

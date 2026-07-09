@@ -1,0 +1,199 @@
+import "../test-setup";
+
+import { afterEach, describe, expect, test } from "bun:test";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { SessionDetail } from "./SessionDetail";
+import type { Session, Transcript } from "@/shared/snapshot";
+
+afterEach(() => {
+  cleanup();
+});
+
+const SESSION: Session = {
+  checkpointId: "90bb4c56307d",
+  index: 0,
+  sessionId: "b591971e-f20a-4d42-9916-f8de02d0f617",
+  agent: "Claude Code",
+  model: "claude-opus-4-8",
+  strategy: "manual-commit",
+  createdAt: "2026-07-09T20:29:37.684Z",
+  filesTouched: ["CLAUDE.md", "README.md"],
+  tokenUsage: {
+    inputTokens: 41617,
+    cacheCreationTokens: 364236,
+    cacheReadTokens: 2588111,
+    outputTokens: 49166,
+    apiCallCount: 44,
+    subagentTokens: {
+      inputTokens: 10,
+      cacheCreationTokens: 0,
+      cacheReadTokens: 0,
+      outputTokens: 20,
+      apiCallCount: 3,
+    },
+  },
+  attribution: {
+    agentLines: 5,
+    humanLines: 71,
+    agentPercentage: 6.5,
+    totalLines: 76,
+  },
+};
+
+const TRANSCRIPT: Transcript = {
+  session: SESSION,
+  items: [
+    { kind: "user", text: "explore the repo", ts: "2026-07-09T20:00:00Z" },
+    { kind: "assistant", text: "I'll read the README." },
+    {
+      kind: "tool-call",
+      name: "Bash",
+      toolUseId: "toolu_abc",
+      summary: "cat README.md",
+      argsJson: '{\n  "command": "cat README.md"\n}',
+      resultJson: '{\n  "output": "# Entire CLI\\nhello"\n}',
+    },
+  ],
+  warnings: [],
+};
+
+function fixed(transcript: Transcript): () => Promise<Transcript> {
+  return () => Promise.resolve(transcript);
+}
+
+describe("SessionDetail", () => {
+  test("renders the transcript chat-style in order (user then assistant)", async () => {
+    const { findByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+      />,
+    );
+    expect(await findByText("explore the repo")).toBeDefined();
+    expect(await findByText("I'll read the README.")).toBeDefined();
+  });
+
+  test("shows full token breakdown including subagent tokens", async () => {
+    const { findByText, getByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+      />,
+    );
+    // input / cache creation / cache read / output / api calls
+    expect(await findByText(/41,?617/)).toBeDefined();
+    expect(getByText(/364,?236/)).toBeDefined();
+    expect(getByText(/2,?588,?111/)).toBeDefined();
+    expect(getByText(/49,?166/)).toBeDefined();
+    expect(getByText(/\b44\b/)).toBeDefined();
+    // subagent tokens surfaced when present
+    expect(getByText(/subagent/i)).toBeDefined();
+  });
+
+  test("shows session metadata: full ids, timestamps, agent/strategy, files, attribution", async () => {
+    const { findByText, getByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+      />,
+    );
+    // full ids, never truncated
+    expect(await findByText(/b591971e-f20a-4d42-9916-f8de02d0f617/)).toBeDefined();
+    expect(getByText(/90bb4c56307d/)).toBeDefined();
+    expect(getByText(/Claude Code/)).toBeDefined();
+    expect(getByText(/manual-commit/)).toBeDefined();
+    expect(getByText(/CLAUDE\.md/)).toBeDefined();
+    // attribution agent share
+    expect(getByText(/6\.5/)).toBeDefined();
+  });
+
+  test("tool-call rows are collapsed by default (summary shown, args/result hidden)", async () => {
+    const { findByText, queryByText, getByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+      />,
+    );
+    // collapsed row shows the tool name + short summary
+    expect(await findByText("Bash")).toBeDefined();
+    expect(getByText("cat README.md")).toBeDefined();
+    // full args/result are NOT visible until expanded
+    expect(queryByText(/# Entire CLI/)).toBeNull();
+  });
+
+  test("expanding a tool-call row reveals full args and result", async () => {
+    const { findByRole, findByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+      />,
+    );
+    // The row is a native <details>/<summary> disclosure; click to open.
+    const toggle = await findByRole("button", { name: /Bash/i });
+    fireEvent.click(toggle);
+    expect(await findByText(/# Entire CLI/)).toBeDefined();
+  });
+
+  test("fetches its own transcript from (checkpointId, index) when no fetcher override is unnecessary — uses the injected one", async () => {
+    let calledWith: [string, number] | undefined;
+    const fetcher = (cid: string, idx: number): Promise<Transcript> => {
+      calledWith = [cid, idx];
+      return Promise.resolve(TRANSCRIPT);
+    };
+    const { findByText } = render(
+      <SessionDetail
+        checkpointId="90bb4c56307d"
+        index={0}
+        fetchTranscript={fetcher}
+      />,
+    );
+    await findByText("explore the repo");
+    expect(calledWith).toEqual(["90bb4c56307d", 0]);
+  });
+
+  test("renders a warning banner when the transcript carries warnings", async () => {
+    const withWarn: Transcript = {
+      ...TRANSCRIPT,
+      warnings: ["transcript: unparseable line skipped as unknown"],
+    };
+    const { findByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(withWarn)}
+      />,
+    );
+    expect(await findByText(/unparseable line/)).toBeDefined();
+  });
+
+  test("shows a loading state, then the transcript", async () => {
+    let resolve!: (t: Transcript) => void;
+    const pending = new Promise<Transcript>((r) => {
+      resolve = r;
+    });
+    const { getByText, findByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={() => pending}
+      />,
+    );
+    expect(getByText(/loading/i)).toBeDefined();
+    resolve(TRANSCRIPT);
+    await waitFor(() => {
+      expect(findByText("explore the repo")).toBeDefined();
+    });
+  });
+});
