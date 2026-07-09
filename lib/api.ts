@@ -93,3 +93,27 @@ export async function fetchLandingCommit(
   }
   return (await res.json()) as LandingCommit;
 }
+
+/* ==========================================================================
+ * #9 — safe conveniences (client side of the open-file server action).
+ * ========================================================================== */
+
+/**
+ * Ask the server to open a touched file in the user's editor
+ * (`POST /api/open-file`). The browser can't launch an editor itself, so this
+ * delegates to the server, which validates the path is inside the repo and
+ * spawns `$VISUAL`/`$EDITOR`. Read-only w.r.t. git/`entire` state — it only
+ * launches an editor. Rejects if the server rejects the path (non-2xx).
+ *
+ * @param path repo-relative (or absolute-in-repo) file path to open.
+ */
+export async function openFileInEditor(path: string): Promise<void> {
+  const res = await fetch("/api/open-file", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+  if (!res.ok) {
+    throw new Error(`open-file request failed: ${res.status}`);
+  }
+}

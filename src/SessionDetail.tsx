@@ -24,10 +24,14 @@
  */
 
 import { useEffect, useState } from "react";
+import { CheckIcon, CopyIcon, ExternalLinkIcon, TerminalIcon } from "lucide-react";
 import {
   fetchLandingCommit as defaultFetchLandingCommit,
   fetchSessionTranscript as defaultFetchSessionTranscript,
+  openFileInEditor as defaultOpenFileInEditor,
 } from "@/lib/api";
+import { copyText as defaultCopyText } from "@/lib/clipboard";
+import { buildResumeCommand } from "@/lib/resume-command";
 import type {
   LandingCommit,
   Session,
@@ -37,6 +41,7 @@ import type {
   TokenUsage,
 } from "@/shared/snapshot";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -46,6 +51,12 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 // #6 git-as-context: landing-commit diff view.
 import { DiffView } from "./DiffView";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 /** How many transcript items to render before requiring an explicit expand. */
 const MAX_VISIBLE_ITEMS = 200;
@@ -81,6 +92,22 @@ export interface SessionDetailProps {
   fetchLandingCommit?: (
     checkpointId: string,
   ) => Promise<LandingCommit | undefined>;
+  /**
+   * #9 — branch this session lives on, used to build the copy-able `entire
+   * session resume <branch>` command. `entire`'s resume is branch-scoped (see
+   * lib/resume-command.ts). When omitted, the resume action is hidden.
+   */
+  branch?: string;
+  /**
+   * #9 — clipboard writer, injected for testability. Defaults to the real
+   * `navigator.clipboard` helper. Used by the copy-resume / copy-id actions.
+   */
+  copyText?: (text: string) => Promise<void>;
+  /**
+   * #9 — open-file-in-editor client, injected for testability. Defaults to the
+   * real `POST /api/open-file` client. Used by the touched-file open buttons.
+   */
+  openFile?: (path: string) => Promise<void>;
 }
 
 type LoadState =
@@ -95,6 +122,9 @@ export function SessionDetail({
   fetchTranscript = defaultFetchSessionTranscript,
   followKey,
   fetchLandingCommit = defaultFetchLandingCommit,
+  branch,
+  copyText = defaultCopyText,
+  openFile = defaultOpenFileInEditor,
 }: SessionDetailProps) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [showAll, setShowAll] = useState(false);
@@ -148,7 +178,14 @@ export function SessionDetail({
       data-testid="session-detail"
       className="flex h-full min-h-0 flex-col"
     >
-      <SessionMetadata checkpointId={checkpointId} index={index} session={meta} />
+      <SessionMetadata
+        checkpointId={checkpointId}
+        index={index}
+        session={meta}
+        branch={branch}
+        copyText={copyText}
+        openFile={openFile}
+      />
       {/* #6 landing-commit context: trailers, base→HEAD relation, diffs. */}
       {landing && <LandingCommitSection landing={landing} />}
       <Separator />
@@ -217,11 +254,18 @@ function SessionMetadata({
   checkpointId,
   index,
   session,
+  branch,
+  copyText,
+  openFile,
 }: {
   checkpointId: string;
   index: number;
   session?: Session;
+  branch?: string;
+  copyText: (text: string) => Promise<void>;
+  openFile: (path: string) => Promise<void>;
 }) {
+  const sessionId = session?.sessionId;
   return (
     <header className="flex flex-col gap-2 p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -233,6 +277,16 @@ function SessionMetadata({
           </Badge>
         )}
       </div>
+
+      {/* #9 — safe convenience actions toolbar. Non-mutating: copy-to-clipboard
+          + open-in-editor only. Coordinate: keep this cohesive `#9` block so it
+          merges beside #6's diff/trailer additions. */}
+      <SessionActions
+        branch={branch}
+        sessionId={sessionId}
+        checkpointId={checkpointId}
+        copyText={copyText}
+      />
 
       <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-xs">
         <dt className="text-muted-foreground">Checkpoint</dt>
@@ -278,8 +332,35 @@ function SessionMetadata({
           </summary>
           <ul className="mt-1 flex flex-col gap-0.5 pl-2 font-mono">
             {session.filesTouched.map((file) => (
-              <li key={file} className="break-all">
-                {file}
+              <li
+                key={file}
+                className="flex items-center gap-1 break-all"
+              >
+                {/* #9 — open a touched file in the user's editor (server
+                    action; non-mutating — only launches $EDITOR). */}
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          data-testid={`open-file-${file}`}
+                          aria-label={`open ${file} in editor`}
+                          className="size-5 shrink-0"
+                          onClick={() => {
+                            void openFile(file);
+                          }}
+                        >
+                          <ExternalLinkIcon className="size-3" />
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>Open in editor</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+                <span>{file}</span>
               </li>
             ))}
           </ul>
@@ -364,6 +445,112 @@ function TrailerBadge({ label, value }: { label: string; value: string }) {
       <span className="text-muted-foreground">{label}:</span>
       <span className="truncate">{value}</span>
     </Badge>
+  );
+}
+
+/**
+ * #9 — the row of safe convenience actions for a session: copy the resume
+ * command, copy the full session id, copy the full checkpoint id. All actions
+ * are non-mutating (clipboard only) and copy IDs VERBATIM (never truncated).
+ */
+function SessionActions({
+  branch,
+  sessionId,
+  checkpointId,
+  copyText,
+}: {
+  branch?: string;
+  sessionId?: string;
+  checkpointId: string;
+  copyText: (text: string) => Promise<void>;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {branch !== undefined && (
+        <CopyButton
+          testId="copy-resume"
+          label="Copy resume command"
+          value={buildResumeCommand({ branch })}
+          copyText={copyText}
+          icon={<TerminalIcon className="size-3" />}
+          text="Resume"
+        />
+      )}
+      {sessionId !== undefined && (
+        <CopyButton
+          testId="copy-session-id"
+          label="Copy full session id"
+          value={sessionId}
+          copyText={copyText}
+          icon={<CopyIcon className="size-3" />}
+          text="Session id"
+        />
+      )}
+      <CopyButton
+        testId="copy-checkpoint-id"
+        label="Copy full checkpoint id"
+        value={checkpointId}
+        copyText={copyText}
+        icon={<CopyIcon className="size-3" />}
+        text="Checkpoint id"
+      />
+    </div>
+  );
+}
+
+/**
+ * #9 — a small shadcn Button that copies `value` to the clipboard and briefly
+ * flips to a checkmark for feedback. Self-contained feedback (no global toaster
+ * dependency) keeps this component testable and its footprint minimal.
+ */
+function CopyButton({
+  testId,
+  label,
+  value,
+  copyText,
+  icon,
+  text,
+}: {
+  testId: string;
+  label: string;
+  value: string;
+  copyText: (text: string) => Promise<void>;
+  icon: React.ReactNode;
+  text: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid={testId}
+              aria-label={label}
+              className="h-7 gap-1 px-2 text-xs"
+              onClick={() => {
+                copyText(value)
+                  .then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1200);
+                  })
+                  .catch(() => {
+                    // Copy failed (e.g. no clipboard permission); leave the
+                    // button idle. Non-mutating, so nothing to roll back.
+                  });
+              }}
+            >
+              {copied ? <CheckIcon className="size-3" /> : icon}
+              {text}
+            </Button>
+          }
+        />
+        <TooltipContent>{copied ? "Copied" : label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 

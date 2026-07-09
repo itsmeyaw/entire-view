@@ -27,6 +27,7 @@ import { readBranchDetail } from "@/server/reader/branch-detail";
 import { readLandingCommit } from "@/server/reader/git-context";
 import { readSessionTranscript } from "@/server/reader/sessions";
 import { createChangeStream, type ChangeStream } from "@/server/watch";
+import { buildEditorCommand, resolveRepoFile } from "@/server/open-file";
 
 /** Options for {@link createServer}. */
 export interface CreateServerOptions {
@@ -49,6 +50,19 @@ export interface CreateServerOptions {
    * pass a small value for speed.
    */
   pollMs?: number;
+  /**
+   * #9 — injectable editor launcher for `POST /api/open-file`. Defaults to a
+   * real detached `Bun.spawn`. Tests inject a spy so no editor actually opens,
+   * and can then assert the exact argv that WOULD be spawned. The launcher only
+   * spawns a process on an already-existing repo file; it never writes git or
+   * `entire` state.
+   */
+  spawnEditor?: (argv: string[]) => void;
+  /**
+   * #9 — environment used to resolve the editor command (`$VISUAL`/`$EDITOR`).
+   * Defaults to `process.env`. Injectable so tests are deterministic.
+   */
+  editorEnv?: Record<string, string | undefined>;
 }
 
 /** A running entire-view server plus its resolved bind info. */
@@ -94,6 +108,15 @@ export function createServer(options: CreateServerOptions): EntireViewServer {
   const { repoDir, port = 0, pollMs } = options;
   const webRoot = resolveWebRoot(options.webRoot);
   const indexHtml = join(webRoot, "index.html");
+  // #9 — editor launch is injectable; the default fire-and-forgets a detached
+  // process so the request doesn't block on the editor. It NEVER touches git or
+  // `entire` state — only launches an editor on an already-validated repo file.
+  const spawnEditor =
+    options.spawnEditor ??
+    ((argv: string[]) => {
+      Bun.spawn(argv, { stdout: "ignore", stderr: "ignore" });
+    });
+  const editorEnv = options.editorEnv ?? process.env;
 
   // #7 live: a SINGLE change stream shared by every SSE client. Created lazily
   // on the first `/api/events` connection so a server that never streams pays
@@ -177,6 +200,42 @@ export function createServer(options: CreateServerOptions): EntireViewServer {
           );
         }
         return jsonResponse(landing);
+      }
+
+      // #9 — safe convenience: open a touched file in the user's editor.
+      // POST /api/open-file with `{ path }` (repo-relative or absolute). The
+      // handler ONLY reads (stat) + launches an editor — it never writes git
+      // refs, `.git/entire-sessions/`, or checkpoints, so it cannot mutate git
+      // or `entire` state or race a live agent. The path is validated to be an
+      // existing file inside the repo (no traversal escape) before launching.
+      if (pathname === "/api/open-file") {
+        if (req.method !== "POST") {
+          return jsonResponse(
+            { error: "method not allowed", allow: "POST" },
+            405,
+          );
+        }
+        let body: unknown;
+        try {
+          body = await req.json();
+        } catch {
+          return jsonResponse({ error: "invalid JSON body" }, 400);
+        }
+        const requested =
+          typeof body === "object" && body !== null
+            ? (body as { path?: unknown }).path
+            : undefined;
+        if (typeof requested !== "string") {
+          return jsonResponse({ error: "missing 'path' string" }, 400);
+        }
+        const repoRoot = (await resolveRepoRoot(repoDir)) ?? repoDir;
+        const resolved = await resolveRepoFile(repoRoot, requested);
+        if (!resolved.ok) {
+          return jsonResponse({ error: resolved.error }, 400);
+        }
+        const argv = buildEditorCommand(editorEnv, resolved.path);
+        spawnEditor(argv);
+        return jsonResponse({ ok: true, path: resolved.path });
       }
 
       // Reserved API namespace — anything else under /api is a real 404.

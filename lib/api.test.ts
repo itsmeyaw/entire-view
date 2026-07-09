@@ -4,6 +4,7 @@ import {
   fetchLandingCommit,
   fetchSessionTranscript,
   landingCommitUrl,
+  openFileInEditor,
   sessionTranscriptUrl,
 } from "./api";
 import type { BranchDetail, LandingCommit } from "@/shared/snapshot";
@@ -137,5 +138,33 @@ describe("fetchLandingCommit (#6)", () => {
   test("throws on other non-ok responses", async () => {
     stubFetch(() => new Response("boom", { status: 500 }));
     await expect(fetchLandingCommit("x")).rejects.toThrow(/500/);
+  });
+});
+
+describe("openFileInEditor (#9)", () => {
+  test("POSTs the path as JSON to /api/open-file", async () => {
+    let captured: { url: string; init?: RequestInit } | undefined;
+    globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+      captured = { url: String(input), init };
+      return new Response(JSON.stringify({ ok: true, path: "/abs/CLAUDE.md" }), {
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    await openFileInEditor("CLAUDE.md");
+
+    expect(captured?.url).toBe("/api/open-file");
+    expect(captured?.init?.method).toBe("POST");
+    expect(JSON.parse(String(captured?.init?.body))).toEqual({
+      path: "CLAUDE.md",
+    });
+  });
+
+  test("throws on a non-ok response (e.g. rejected path)", async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: "path is outside the repository" }), {
+        status: 400,
+      })) as typeof fetch;
+    await expect(openFileInEditor("../../etc/passwd")).rejects.toThrow(/400/);
   });
 });
