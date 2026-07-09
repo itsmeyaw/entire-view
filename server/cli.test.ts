@@ -1,0 +1,63 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { run } from "./cli";
+
+async function makeTempDir(prefix: string): Promise<string> {
+  return mkdtemp(join(tmpdir(), prefix));
+}
+
+describe("run (CLI entry)", () => {
+  describe("outside a git repository", () => {
+    let plainDir: string;
+
+    beforeAll(async () => {
+      plainDir = await makeTempDir("entire-view-cli-plain-");
+    });
+
+    afterAll(async () => {
+      await rm(plainDir, { recursive: true, force: true });
+    });
+
+    test("returns a non-zero exit code", async () => {
+      const result = await run({ cwd: plainDir, port: 0 });
+
+      expect(result.exitCode).not.toBe(0);
+    });
+
+    test("reports a clear not-a-git-repository error", async () => {
+      const result = await run({ cwd: plainDir, port: 0 });
+
+      expect(result.error).toMatch(/not (a|inside a) git repository/i);
+      expect(result.server).toBeUndefined();
+    });
+  });
+
+  describe("inside a git repository", () => {
+    let repoDir: string;
+
+    beforeAll(async () => {
+      repoDir = await makeTempDir("entire-view-cli-git-");
+      const proc = Bun.spawn(["git", "init", "-q"], { cwd: repoDir });
+      if ((await proc.exited) !== 0) throw new Error("git init failed");
+    });
+
+    afterAll(async () => {
+      await rm(repoDir, { recursive: true, force: true });
+    });
+
+    test("starts a localhost server and reports its URL with exit code 0", async () => {
+      const result = await run({ cwd: repoDir, port: 0 });
+
+      try {
+        expect(result.exitCode).toBe(0);
+        expect(result.error).toBeUndefined();
+        expect(result.server).toBeDefined();
+        expect(result.server?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+      } finally {
+        result.server?.stop();
+      }
+    });
+  });
+});

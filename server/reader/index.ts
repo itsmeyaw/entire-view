@@ -1,0 +1,73 @@
+/**
+ * Reader / adapter — SEAM 1.
+ *
+ * Takes a repository directory and produces a structured `DomainSnapshot`.
+ * It is a fail-soft, versioned adapter over `entire`'s on-disk format
+ * (docs/adr/0001-read-entire-data-directly.md): it shells out to `git` only
+ * and NEVER depends on the `entire` binary. It is read-only — it must never
+ * write to refs, `.git/entire-sessions`, or checkpoints.
+ *
+ * For this slice it only detects that the directory is a git repo and returns
+ * an empty-but-valid snapshot. Deeper parsing (lanes, sessions, checkpoints,
+ * transcripts, trails) arrives in #3+, appended via the extension points
+ * documented on `DomainSnapshot`.
+ *
+ * FAIL-SOFT CONTRACT: the ONLY condition under which `readSnapshot` rejects is
+ * "this is not a git repository" — a precondition the entry point/API surface
+ * to the user as a clear error. Everything else (missing/unfamiliar `entire`
+ * data, partial writes) must degrade into `warnings`, never throw.
+ */
+
+import { emptySnapshot, type DomainSnapshot } from "@/shared/snapshot";
+
+/** Thrown by `readSnapshot` when `repoDir` is not inside a git repository. */
+export class NotAGitRepoError extends Error {
+  readonly repoDir: string;
+
+  constructor(repoDir: string) {
+    super(`not a git repository: ${repoDir}`);
+    this.name = "NotAGitRepoError";
+    this.repoDir = repoDir;
+  }
+}
+
+/**
+ * Resolve the absolute git repository root that contains `repoDir`, or
+ * `undefined` if `repoDir` is not inside a git repository.
+ *
+ * Uses `git rev-parse --show-toplevel`, which returns a non-zero exit code
+ * (and prints a "not a git repository" message to stderr) outside a repo.
+ */
+export async function resolveRepoRoot(
+  repoDir: string,
+): Promise<string | undefined> {
+  const proc = Bun.spawn(["git", "rev-parse", "--show-toplevel"], {
+    cwd: repoDir,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+
+  const exitCode = await proc.exited;
+  if (exitCode !== 0) return undefined;
+
+  const stdout = await new Response(proc.stdout).text();
+  const root = stdout.trim();
+  return root.length > 0 ? root : undefined;
+}
+
+/**
+ * Read a `DomainSnapshot` from a repository directory.
+ *
+ * @param repoDir absolute or relative path to a directory inside a git repo.
+ * @throws {NotAGitRepoError} if `repoDir` is not inside a git repository.
+ */
+export async function readSnapshot(repoDir: string): Promise<DomainSnapshot> {
+  const repoRoot = await resolveRepoRoot(repoDir);
+  if (repoRoot === undefined) {
+    throw new NotAGitRepoError(repoDir);
+  }
+
+  // #3+ will populate lanes/sessions/etc. here, appending any parse problems
+  // to `warnings` rather than throwing.
+  return emptySnapshot(repoRoot);
+}

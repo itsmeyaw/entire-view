@@ -8,6 +8,11 @@
     "allowArbitraryExtensions": true,
     "skipLibCheck": true,
 
+    /* Path alias (mirrors the root tsconfig + Vite alias): @/* -> ./* */
+    "paths": {
+      "@/*": ["./*"]
+    },
+
     /* Bundler mode */
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
@@ -22,5 +27,6 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src", "shared", "lib", "components"],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx", "src/index.ts", "test-setup.ts"]
 }
