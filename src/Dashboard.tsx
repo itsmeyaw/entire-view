@@ -2,17 +2,19 @@
  * Dashboard shell — SEAM 3.
  *
  * The master-detail scaffold for the fleet dashboard, built from shadcn UI
- * primitives (Button, Badge, Card, Separator, ScrollArea, Empty, Alert,
- * Spinner). It renders:
+ * primitives (Button, Badge, Separator, ScrollArea, Empty, Alert, Spinner,
+ * Collapsible). It renders:
  *   - a header ("entire-view"),
  *   - a master pane (the lane list) which shows a clean empty state when there
- *     are no lanes,
- *   - a detail pane that switches on the current selection (#4/#5).
+ *     are no lanes, and whose lanes expand to reveal their sessions (#5),
+ *   - a detail pane that switches on the current selection: a branch (#4) shows
+ *     `<BranchDetail>`; a session (#5) shows `<SessionDetail>`.
  *
  * It fetches the snapshot via an injectable `fetchSnapshot` prop (defaulting to
  * the real API client) so tests can drive it with a fixed snapshot and no
- * network I/O. #4 owns the selection framework here; #5 drops its
- * `<SessionDetail>` into the `session-detail-slot`. #7 layers SSE updates.
+ * network I/O. Selection is a single `Selection` union (see `./selection`)
+ * lifted into `Dashboard` and threaded to the lane list via `onSelect`. #7
+ * layers SSE updates on top of this.
  */
 
 import { useEffect, useState } from "react";
@@ -25,12 +27,20 @@ import type {
   BranchDetail as BranchDetailData,
   DomainSnapshot,
   Lane,
+  Session,
+  Transcript,
 } from "@/shared/snapshot";
 import { BranchDetail } from "./BranchDetail";
+import { SessionDetail } from "./SessionDetail";
 import type { Selection } from "./selection";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   Empty,
   EmptyDescription,
@@ -51,6 +61,14 @@ export interface DashboardProps {
    */
   fetchBranchDetail?: (branch: string) => Promise<BranchDetailData>;
   /**
+   * Transcript source, forwarded to {@link SessionDetail}. Defaults to the real
+   * `/api/session/...` client. Injectable so tests avoid network I/O.
+   */
+  fetchTranscript?: (
+    checkpointId: string,
+    index: number,
+  ) => Promise<Transcript>;
+  /**
    * Optional initial selection (mainly for tests / deep-linking). Defaults to
    * no selection (the detail pane shows a placeholder).
    */
@@ -65,11 +83,12 @@ type LoadState =
 export function Dashboard({
   fetchSnapshot = defaultFetchSnapshot,
   fetchBranchDetail = defaultFetchBranchDetail,
+  fetchTranscript,
   initialSelection,
 }: DashboardProps) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
-  // Master–detail selection lives here (#4 owns this seam). Threaded down to
-  // the lane list via `onSelect`; the detail <main> switches on its `kind`.
+  // Master–detail selection lives here. Threaded down to the lane list via
+  // `onSelect`; the detail <main> switches on its `kind` (#4 branch, #5 session).
   const [selection, setSelection] = useState<Selection | undefined>(
     initialSelection,
   );
@@ -108,10 +127,11 @@ export function Dashboard({
           <MasterPane state={state} onSelect={setSelection} />
         </aside>
         <Separator orientation="vertical" />
-        <main className="flex min-h-0 flex-1">
+        <main className="flex min-h-0 flex-1 flex-col">
           <DetailPane
             selection={selection}
             fetchBranchDetail={fetchBranchDetail}
+            fetchTranscript={fetchTranscript}
           />
         </main>
       </div>
@@ -122,15 +142,21 @@ export function Dashboard({
 /**
  * The detail half of the master–detail layout. Switches on `selection.kind`:
  *   - `"branch"` → the #4 `<BranchDetail>` panel,
- *   - `"session"` → a placeholder slot that #5 fills with `<SessionDetail>`,
+ *   - `"session"` → the #5 `<SessionDetail>` (when the selection resolved the
+ *     `(checkpointId, index)` pair), inside the `session-detail-slot`,
  *   - none → the initial "select something" placeholder.
  */
 function DetailPane({
   selection,
   fetchBranchDetail,
+  fetchTranscript,
 }: {
   selection: Selection | undefined;
   fetchBranchDetail: (branch: string) => Promise<BranchDetailData>;
+  fetchTranscript?: (
+    checkpointId: string,
+    index: number,
+  ) => Promise<Transcript>;
 }) {
   if (selection === undefined) {
     return (
@@ -160,16 +186,31 @@ function DetailPane({
     );
   }
 
-  // selection.kind === "session"
+  // selection.kind === "session": render inside the session-detail-slot. When
+  // the selection carries the resolved (checkpointId, index) — i.e. it came
+  // from a lane's expanded session list — mount the self-contained
+  // <SessionDetail>. Otherwise (e.g. a sessionId-only deep link) show a
+  // resolving placeholder.
   return (
     <div
       data-testid="session-detail-slot"
-      className="flex flex-1 items-center justify-center p-6"
+      className="flex min-h-0 flex-1 flex-col"
     >
-      {/* #5 fills session detail here */}
-      <p className="text-sm text-muted-foreground">
-        Session {selection.sessionId} on {selection.branch}
-      </p>
+      {selection.checkpointId !== undefined && selection.index !== undefined ? (
+        <SessionDetail
+          key={`${selection.checkpointId}-${selection.index}`}
+          checkpointId={selection.checkpointId}
+          index={selection.index}
+          session={selection.session}
+          fetchTranscript={fetchTranscript}
+        />
+      ) : (
+        <div className="flex flex-1 items-center justify-center p-6">
+          <p className="text-sm text-muted-foreground">
+            Session {selection.sessionId} on {selection.branch}
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -219,12 +260,19 @@ function MasterPane({
 }
 
 /**
- * A single branch lane in the master list. Rendered as a shadcn ghost Button
- * that, when clicked, selects this branch (`{ kind: "branch", branch }`) —
+ * A single branch lane in the master list.
+ *
+ * The lane's title is a shadcn ghost Button whose accessible name includes
+ * "branch"; clicking it selects the branch (`{ kind: "branch", branch }`),
  * swapping the detail pane to `<BranchDetail>` while the lane list stays
- * visible. The accessible name includes "branch" so tests/screen-readers can
- * find it. A stable `data-testid` (`lane-<branch>`), `data-worktree`, and
+ * visible. Stable `data-testid` (`lane-<branch>`), `data-worktree`, and
  * `data-status` are exposed for selection and assertions.
+ *
+ * When the lane carries `sessions` (#5), a dedicated expand toggle
+ * (`lane-expand-<branch>`, a shadcn Collapsible) reveals the sessions as
+ * distinct selectable items — concurrent sessions on one branch appear as
+ * distinct rows. Selecting a session calls `onSelect` with the resolved
+ * `(checkpointId, index)` so the detail pane can mount `<SessionDetail>`.
  */
 function LaneCard({
   lane,
@@ -236,37 +284,112 @@ function LaneCard({
   const inWorktree = lane.worktreePath !== undefined;
   const checkpointLabel =
     lane.latestCheckpoint?.shortId ?? lane.latestCheckpoint?.id;
+  const sessions = lane.sessions ?? [];
+  const hasSessions = sessions.length > 0;
+  const [expanded, setExpanded] = useState(false);
 
   return (
-    <Button
-      variant="ghost"
-      data-testid={`lane-${lane.branch}`}
-      data-worktree={inWorktree ? "true" : "false"}
-      data-status={lane.status ?? "committed"}
-      aria-label={`branch ${lane.branch}`}
-      onClick={() => onSelect({ kind: "branch", branch: lane.branch })}
-      className="h-auto w-full flex-col items-start gap-1 rounded-md px-3 py-2 text-left"
-    >
-      <div className="flex w-full items-center gap-2">
-        <span className="truncate text-sm font-medium">{lane.branch}</span>
-        {inWorktree && (
-          <SquareStackIcon
-            aria-label="worktree"
-            className="size-3 text-muted-foreground"
-          />
+    <Collapsible open={expanded} onOpenChange={setExpanded}>
+      <div className="flex w-full items-stretch gap-1">
+        {hasSessions && (
+          <CollapsibleTrigger
+            data-testid={`lane-expand-${lane.branch}`}
+            aria-label={`toggle sessions for ${lane.branch}`}
+            aria-expanded={expanded}
+            className="flex w-5 shrink-0 items-center justify-center rounded-md text-xs text-muted-foreground hover:bg-accent"
+          >
+            {expanded ? "▾" : "▸"}
+          </CollapsibleTrigger>
         )}
-        {typeof lane.commitsAhead === "number" && lane.commitsAhead > 0 && (
-          <Badge variant="secondary" className="ml-auto">
-            +{lane.commitsAhead}
-          </Badge>
-        )}
+        <Button
+          variant="ghost"
+          data-testid={`lane-${lane.branch}`}
+          data-worktree={inWorktree ? "true" : "false"}
+          data-status={lane.status ?? "committed"}
+          aria-label={`branch ${lane.branch}`}
+          onClick={() => onSelect({ kind: "branch", branch: lane.branch })}
+          className="h-auto flex-1 flex-col items-start gap-1 rounded-md px-3 py-2 text-left"
+        >
+          <div className="flex w-full items-center gap-2">
+            <span className="truncate text-sm font-medium">{lane.branch}</span>
+            {inWorktree && (
+              <SquareStackIcon
+                aria-label="worktree"
+                className="size-3 text-muted-foreground"
+              />
+            )}
+            {typeof lane.commitsAhead === "number" && lane.commitsAhead > 0 && (
+              <Badge variant="secondary" className="ml-auto">
+                +{lane.commitsAhead}
+              </Badge>
+            )}
+          </div>
+          {checkpointLabel !== undefined && (
+            <span className="font-mono text-xs font-normal text-muted-foreground">
+              {checkpointLabel}
+            </span>
+          )}
+        </Button>
       </div>
-      {checkpointLabel !== undefined && (
-        <span className="font-mono text-xs font-normal text-muted-foreground">
-          {checkpointLabel}
+
+      {hasSessions && (
+        <CollapsibleContent>
+          <ul
+            className="mt-1 flex flex-col gap-0.5"
+            aria-label={`sessions for ${lane.branch}`}
+          >
+            {sessions.map((session) => (
+              <li key={`${session.checkpointId}-${session.index}`}>
+                <SessionListItem
+                  session={session}
+                  onSelect={() =>
+                    onSelect({
+                      kind: "session",
+                      branch: lane.branch,
+                      sessionId:
+                        session.sessionId ?? `${session.checkpointId}-${session.index}`,
+                      checkpointId: session.checkpointId,
+                      index: session.index,
+                      session,
+                    })
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </CollapsibleContent>
+      )}
+    </Collapsible>
+  );
+}
+
+/**
+ * A single selectable session under an expanded lane. Concurrent sessions are
+ * distinguished by their full session id (or index fallback), never truncated.
+ */
+function SessionListItem({
+  session,
+  onSelect,
+}: {
+  session: Session;
+  onSelect: () => void;
+}) {
+  const label = session.sessionId ?? `session #${session.index}`;
+  return (
+    <button
+      type="button"
+      data-testid={`session-${session.checkpointId}-${session.index}`}
+      aria-label={`session ${label}`}
+      onClick={onSelect}
+      className="flex w-full flex-col items-start gap-0.5 rounded-md py-1.5 pl-8 pr-3 text-left hover:bg-accent"
+    >
+      <span className="truncate font-mono text-xs">{label}</span>
+      {session.agent && (
+        <span className="text-[0.625rem] text-muted-foreground">
+          {session.agent}
         </span>
       )}
-    </Button>
+    </button>
   );
 }
 

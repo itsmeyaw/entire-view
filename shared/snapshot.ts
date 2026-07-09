@@ -89,6 +89,11 @@ export interface TokenUsage {
   cacheReadTokens: number;
   outputTokens: number;
   apiCallCount: number;
+  /**
+   * Nested rollup for subagent (task) token usage, when `entire` recorded it
+   * (`token_usage.subagent_tokens`). Additive (#5): absent for older data.
+   */
+  subagentTokens?: TokenUsage;
 }
 
 /**
@@ -168,6 +173,16 @@ export interface Lane {
 
   /** The base branch used to compute `commitsAhead`, if one was resolved. */
   base?: string;
+
+  /**
+   * The sessions committed under this lane's latest checkpoint, one entry per
+   * numbered session shard (`0/`, `1/`, …). Concurrent sessions on one branch
+   * appear as distinct entries. Additive (#5): absent for callers/data that
+   * predate session parsing, and populated by the reader when the lane's latest
+   * checkpoint has parseable session metadata. Full transcripts are fetched
+   * lazily via the session endpoint, not inlined here.
+   */
+  sessions?: Session[];
 
   /**
    * Per-lane soft-degradation flags. Populated when this lane's `entire` data
@@ -268,6 +283,152 @@ export function emptyTokenUsage(): TokenUsage {
 }
 
 /* === end #4 branch detail block ========================================== */
+
+/* ==========================================================================
+ * #5 — Sessions + chat-style transcript (ADDITIVE BLOCK).
+ *
+ * Everything below is added by issue #5 (session list + transcript). It is
+ * purely additive over the #2/#3 contract above. #4 adds its own
+ * branch-detail types in a separate block; keep the two blocks distinct to
+ * minimize merge conflict.
+ *
+ * A `Session` is one numbered session shard (`<id[:2]>/<id[2:]>/<index>/`)
+ * under a committed checkpoint on `entire/checkpoints/v1`. Its address is the
+ * pair (checkpointId, index). The lane carries lightweight `Session` summaries
+ * (metadata only); the full `Transcript` is fetched on demand.
+ * ==========================================================================
+ */
+
+/**
+ * Agent-vs-human attribution for a session's committed work. Mirrors `entire`'s
+ * `initial_attribution` block. Parsing/derivation detail belongs to #6; #5 only
+ * surfaces the fields when present and tolerates their total absence.
+ */
+export interface Attribution {
+  /** Lines attributed to the agent. */
+  agentLines?: number;
+  /** Lines attributed to the human. */
+  humanLines?: number;
+  /** Percentage (0–100) of committed lines attributed to the agent. */
+  agentPercentage?: number;
+  /** Total committed lines the attribution was computed over. */
+  totalLines?: number;
+}
+
+/**
+ * A committed session under a checkpoint — the selectable unit a lane expands
+ * into. This is the metadata-only summary carried on `Lane.sessions`; the
+ * transcript is fetched separately via {@link Transcript}.
+ *
+ * IDs are shown IN FULL (session id is a UUID; checkpoint id a ULID or 12-hex)
+ * — never truncated, so two concurrent sessions are unambiguous.
+ */
+export interface Session {
+  /** Full checkpoint id this session was condensed under (ULID or 12-hex). */
+  checkpointId: string;
+  /**
+   * Zero-based session index — the numbered shard (`0/`, `1/`, …). Combined
+   * with `checkpointId` this is the session's stable address for the API.
+   */
+  index: number;
+  /** Full session id (a UUID), shown verbatim. Absent if metadata lacked it. */
+  sessionId?: string;
+  /** Agent that produced the session, e.g. "Claude Code". */
+  agent?: string;
+  /** Model identifier, when recorded. */
+  model?: string;
+  /** Checkpoint strategy, e.g. "manual-commit" or "import". */
+  strategy?: string;
+  /** ISO 8601 creation timestamp, when parseable. */
+  createdAt?: string;
+  /** Full token breakdown for the session, when present. */
+  tokenUsage?: TokenUsage;
+  /** Files this session touched (merged list from metadata), when present. */
+  filesTouched?: string[];
+  /** Agent-vs-human attribution, when present (parsing detail is #6). */
+  attribution?: Attribution;
+  /** Per-session soft-degradation flags (unparseable/unknown metadata). */
+  warnings?: string[];
+}
+
+/** Discriminant for the ordered blocks that make up a chat-style transcript. */
+export type TranscriptItemKind =
+  | "user"
+  | "assistant"
+  | "tool-call"
+  | "unknown";
+
+/** A user-prompt block in the transcript. */
+export interface UserTranscriptItem {
+  kind: "user";
+  /** Concatenated text of the user's message. */
+  text: string;
+  /** ISO 8601 timestamp, when the line carried one. */
+  ts?: string;
+}
+
+/** An assistant-message block in the transcript. */
+export interface AssistantTranscriptItem {
+  kind: "assistant";
+  /** Concatenated assistant prose (tool calls are separated out). */
+  text: string;
+  /** ISO 8601 timestamp, when the line carried one. */
+  ts?: string;
+}
+
+/**
+ * A tool call the agent made, rendered as a collapsible row (name + short
+ * summary) that expands to full args + result. `argsJson`/`resultJson` are
+ * pre-serialized so the frontend never has to re-encode arbitrary payloads.
+ * File-edit tools (Edit/Write) still arrive as tool-call items here; #6 layers
+ * diff FORMATTING on top of this structure — #5 only structures the data.
+ */
+export interface ToolCallTranscriptItem {
+  kind: "tool-call";
+  /** Tool name, e.g. "Bash", "Edit", "Write". */
+  name: string;
+  /** Tool-use id, when present. */
+  toolUseId?: string;
+  /** A short one-line summary for the collapsed row (best-effort). */
+  summary?: string;
+  /** Pretty-printed JSON of the tool arguments (input), when present. */
+  argsJson?: string;
+  /** Pretty-printed JSON (or text) of the tool result, when present. */
+  resultJson?: string;
+  /** ISO 8601 timestamp, when the line carried one. */
+  ts?: string;
+}
+
+/**
+ * An unrecognized transcript line, preserved fail-soft rather than dropped or
+ * thrown on. Carries the raw text so nothing is silently lost.
+ */
+export interface UnknownTranscriptItem {
+  kind: "unknown";
+  /** The raw line (or a best-effort description) that could not be classified. */
+  raw: string;
+}
+
+/** One ordered block in a chat-style transcript. */
+export type TranscriptItem =
+  | UserTranscriptItem
+  | AssistantTranscriptItem
+  | ToolCallTranscriptItem
+  | UnknownTranscriptItem;
+
+/**
+ * A session's reassembled, chat-style transcript plus its metadata. Returned by
+ * the session endpoint. `items` are already ordered and segmented (compact
+ * offset honored, chunks reassembled); the frontend renders them directly.
+ */
+export interface Transcript {
+  /** The session this transcript belongs to (metadata summary). */
+  session: Session;
+  /** Ordered chat-style blocks. */
+  items: TranscriptItem[];
+  /** Soft-degradation flags collected while parsing the transcript. */
+  warnings: string[];
+}
 
 /**
  * Factory for the empty-but-valid snapshot. Used by the Reader when a repo has

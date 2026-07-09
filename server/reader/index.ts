@@ -21,6 +21,7 @@
 import { emptySnapshot, type DomainSnapshot } from "@/shared/snapshot";
 import { discoverLanes } from "./discovery";
 import { sortLanes } from "./lanes";
+import { enrichLanesWithSessions } from "./sessions";
 
 /** Thrown by `readSnapshot` when `repoDir` is not inside a git repository. */
 export class NotAGitRepoError extends Error {
@@ -79,8 +80,16 @@ export async function readSnapshot(repoDir: string): Promise<DomainSnapshot> {
   // sessions/transcripts to the discovered lanes here.
   try {
     const { lanes, warnings } = await discoverLanes(repoRoot);
-    snapshot.lanes = sortLanes(lanes);
     snapshot.warnings.push(...warnings);
+
+    // #5: attach session summaries to each lane that has a latest checkpoint,
+    // so the frontend can expand a lane into its (concurrent) sessions without
+    // a second round-trip. Fail-soft — any unreadable session degrades into a
+    // warning (mirrored onto the lane) rather than throwing.
+    const sessionWarnings = await enrichLanesWithSessions(repoRoot, lanes);
+    snapshot.warnings.push(...sessionWarnings);
+
+    snapshot.lanes = sortLanes(lanes);
   } catch (err) {
     // Defensive: discovery should never throw, but if some unforeseen git
     // failure escapes, degrade to an empty-but-valid snapshot with a warning

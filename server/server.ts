@@ -17,8 +17,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Server } from "bun";
-import { readSnapshot } from "@/server/reader";
+import { readSnapshot, resolveRepoRoot } from "@/server/reader";
 import { readBranchDetail } from "@/server/reader/branch-detail";
+import { readSessionTranscript } from "@/server/reader/sessions";
 
 /** Options for {@link createServer}. */
 export interface CreateServerOptions {
@@ -106,6 +107,29 @@ export function createServer(options: CreateServerOptions): EntireViewServer {
         }
         const detail = await readBranchDetail(repoDir, branch);
         return jsonResponse(detail);
+      }
+
+      // #5: session transcript. Address is (checkpointId, index) — the numbered
+      // session shard under a committed checkpoint. The reader is fail-soft, so
+      // an unknown checkpoint returns an empty transcript + warnings (200), not
+      // an error; only a malformed index is a 400.
+      const sessionMatch = /^\/api\/session\/([^/]+)\/([^/]+)$/.exec(pathname);
+      if (sessionMatch) {
+        const checkpointId = decodeURIComponent(sessionMatch[1]);
+        const index = Number.parseInt(sessionMatch[2], 10);
+        if (!Number.isInteger(index) || index < 0) {
+          return jsonResponse(
+            { error: "invalid session index", index: sessionMatch[2] },
+            400,
+          );
+        }
+        const repoRoot = (await resolveRepoRoot(repoDir)) ?? repoDir;
+        const transcript = await readSessionTranscript(
+          repoRoot,
+          checkpointId,
+          index,
+        );
+        return jsonResponse(transcript);
       }
 
       // Reserved API namespace — anything else under /api is a real 404.

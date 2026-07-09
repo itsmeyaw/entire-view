@@ -122,6 +122,74 @@ describe("Dashboard", () => {
     expect(await findByText(/\+3/)).toBeDefined();
   });
 
+  test("expanding a lane reveals its sessions as distinct selectable items (#5)", async () => {
+    const lanes: Lane[] = [
+      {
+        branch: "feature/x",
+        hasEntireData: true,
+        status: "committed",
+        latestCheckpoint: { id: "90bb4c56307d", shortId: "90bb4c56307d" },
+        sessions: [
+          { checkpointId: "90bb4c56307d", index: 0, sessionId: "sess-aaa" },
+          { checkpointId: "90bb4c56307d", index: 1, sessionId: "sess-bbb" },
+        ],
+      },
+    ];
+
+    const { findByTestId, queryByTestId } = render(
+      <Dashboard fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))} />,
+    );
+
+    // Sessions are hidden until the lane is expanded.
+    await findByTestId("lane-feature/x");
+    expect(queryByTestId("session-90bb4c56307d-0")).toBeNull();
+
+    // Expand the lane via its dedicated expand control.
+    const expander = await findByTestId("lane-expand-feature/x");
+    fireEvent.click(expander);
+
+    // Two concurrent sessions appear as distinct selectable items.
+    const s0 = await findByTestId("session-90bb4c56307d-0");
+    const s1 = await findByTestId("session-90bb4c56307d-1");
+    expect(s0).toBeDefined();
+    expect(s1).toBeDefined();
+  });
+
+  test("selecting a session renders the SessionDetail for it (#5)", async () => {
+    const lanes: Lane[] = [
+      {
+        branch: "feature/x",
+        hasEntireData: true,
+        status: "committed",
+        latestCheckpoint: { id: "90bb4c56307d", shortId: "90bb4c56307d" },
+        sessions: [
+          { checkpointId: "90bb4c56307d", index: 0, sessionId: "sess-aaa" },
+        ],
+      },
+    ];
+
+    const { findByTestId } = render(
+      <Dashboard
+        fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))}
+        fetchTranscript={() =>
+          Promise.resolve({
+            session: { checkpointId: "90bb4c56307d", index: 0 },
+            items: [{ kind: "user", text: "hello from the transcript" }],
+            warnings: [],
+          })
+        }
+      />,
+    );
+
+    fireEvent.click(await findByTestId("lane-expand-feature/x"));
+    fireEvent.click(await findByTestId("session-90bb4c56307d-0"));
+
+    // The detail pane now hosts a SessionDetail with the transcript.
+    const detail = await findByTestId("session-detail");
+    expect(detail).toBeDefined();
+    expect(await findByTestId("session-detail")).toBeDefined();
+  });
+
   test("marks lanes that are checked out in a worktree", async () => {
     const lanes: Lane[] = [
       {
