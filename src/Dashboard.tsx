@@ -1,19 +1,22 @@
 /**
  * Dashboard shell — SEAM 3.
  *
- * The master-detail scaffold for the fleet dashboard. This slice renders:
+ * The master-detail scaffold for the fleet dashboard, built from shadcn UI
+ * primitives (Button, Badge, Card, Separator, ScrollArea, Empty, Alert,
+ * Spinner). It renders:
  *   - a header ("entire-view"),
  *   - a master pane (the lane list) which shows a clean empty state when there
  *     are no lanes,
- *   - a detail pane placeholder.
+ *   - a detail pane that switches on the current selection (#4/#5).
  *
  * It fetches the snapshot via an injectable `fetchSnapshot` prop (defaulting to
  * the real API client) so tests can drive it with a fixed snapshot and no
- * network I/O. Later slices fill the master pane with live lanes (#3), wire the
- * detail pane to branch/session selection (#4/#5), and layer SSE updates (#7).
+ * network I/O. #4 owns the selection framework here; #5 drops its
+ * `<SessionDetail>` into the `session-detail-slot`. #7 layers SSE updates.
  */
 
 import { useEffect, useState } from "react";
+import { GitBranchIcon, SquareStackIcon } from "lucide-react";
 import {
   fetchBranchDetail as defaultFetchBranchDetail,
   fetchSnapshot as defaultFetchSnapshot,
@@ -25,6 +28,19 @@ import type {
 } from "@/shared/snapshot";
 import { BranchDetail } from "./BranchDetail";
 import type { Selection } from "./selection";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { Spinner } from "@/components/ui/spinner";
 
 export interface DashboardProps {
   /** Snapshot source; defaults to the real `/api/snapshot` client. */
@@ -79,20 +95,19 @@ export function Dashboard({
 
   return (
     <div className="flex h-screen flex-col bg-background text-foreground">
-      <header
-        role="banner"
-        className="flex items-center gap-2 border-b border-border px-4 py-3"
-      >
+      <header role="banner" className="flex items-center gap-2 px-4 py-3">
         <h1 className="text-sm font-semibold tracking-tight">entire-view</h1>
         <span className="text-xs text-muted-foreground">
           local fleet dashboard
         </span>
       </header>
+      <Separator />
 
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-72 shrink-0 flex-col border-r border-border">
+        <aside className="flex w-72 shrink-0 flex-col">
           <MasterPane state={state} onSelect={setSelection} />
         </aside>
+        <Separator orientation="vertical" />
         <main className="flex min-h-0 flex-1">
           <DetailPane
             selection={selection}
@@ -120,9 +135,17 @@ function DetailPane({
   if (selection === undefined) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <p className="text-sm text-muted-foreground">
-          Select a branch or session to see details.
-        </p>
+        <Empty className="border-0">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <SquareStackIcon />
+            </EmptyMedia>
+            <EmptyTitle>Nothing selected</EmptyTitle>
+            <EmptyDescription>
+              Select a branch or session to see details.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </div>
     );
   }
@@ -160,14 +183,20 @@ function MasterPane({
 }) {
   if (state.status === "loading") {
     return (
-      <div className="p-4 text-sm text-muted-foreground">Loading fleet…</div>
+      <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
+        <Spinner />
+        Loading fleet…
+      </div>
     );
   }
 
   if (state.status === "error") {
     return (
-      <div className="p-4 text-sm text-destructive">
-        Failed to load snapshot: {state.message}
+      <div className="p-4">
+        <Alert variant="destructive">
+          <AlertTitle>Failed to load snapshot</AlertTitle>
+          <AlertDescription>{state.message}</AlertDescription>
+        </Alert>
       </div>
     );
   }
@@ -177,23 +206,25 @@ function MasterPane({
   }
 
   return (
-    <ul className="flex flex-col" aria-label="Branch lanes">
-      {state.snapshot.lanes.map((lane) => (
-        <li key={lane.branch}>
-          <LaneCard lane={lane} onSelect={onSelect} />
-        </li>
-      ))}
-    </ul>
+    <ScrollArea className="flex-1">
+      <ul className="flex flex-col gap-1 p-2" aria-label="Branch lanes">
+        {state.snapshot.lanes.map((lane) => (
+          <li key={lane.branch}>
+            <LaneCard lane={lane} onSelect={onSelect} />
+          </li>
+        ))}
+      </ul>
+    </ScrollArea>
   );
 }
 
 /**
- * A single branch lane in the master list. Rendered as a button that, when
- * clicked, selects this branch (`{ kind: "branch", branch }`) — swapping the
- * detail pane to `<BranchDetail>` while the lane list stays visible. The
- * accessible name includes "branch" so tests/screen-readers can find it. A
- * stable `data-testid` (`lane-<branch>`) and `data-worktree` flag are exposed
- * for selection and assertions.
+ * A single branch lane in the master list. Rendered as a shadcn ghost Button
+ * that, when clicked, selects this branch (`{ kind: "branch", branch }`) —
+ * swapping the detail pane to `<BranchDetail>` while the lane list stays
+ * visible. The accessible name includes "branch" so tests/screen-readers can
+ * find it. A stable `data-testid` (`lane-<branch>`), `data-worktree`, and
+ * `data-status` are exposed for selection and assertions.
  */
 function LaneCard({
   lane,
@@ -203,51 +234,54 @@ function LaneCard({
   onSelect: (selection: Selection) => void;
 }) {
   const inWorktree = lane.worktreePath !== undefined;
-  const checkpointLabel = lane.latestCheckpoint?.shortId ?? lane.latestCheckpoint?.id;
+  const checkpointLabel =
+    lane.latestCheckpoint?.shortId ?? lane.latestCheckpoint?.id;
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       data-testid={`lane-${lane.branch}`}
       data-worktree={inWorktree ? "true" : "false"}
       data-status={lane.status ?? "committed"}
       aria-label={`branch ${lane.branch}`}
       onClick={() => onSelect({ kind: "branch", branch: lane.branch })}
-      className="flex w-full flex-col items-start gap-1 border-b border-border px-4 py-2 text-left hover:bg-accent"
+      className="h-auto w-full flex-col items-start gap-1 rounded-md px-3 py-2 text-left"
     >
       <div className="flex w-full items-center gap-2">
         <span className="truncate text-sm font-medium">{lane.branch}</span>
         {inWorktree && (
-          <span
-            title="Checked out in a worktree"
+          <SquareStackIcon
             aria-label="worktree"
-            className="text-xs text-muted-foreground"
-          >
-            ⧉
-          </span>
+            className="size-3 text-muted-foreground"
+          />
         )}
         {typeof lane.commitsAhead === "number" && lane.commitsAhead > 0 && (
-          <span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+          <Badge variant="secondary" className="ml-auto">
             +{lane.commitsAhead}
-          </span>
+          </Badge>
         )}
       </div>
       {checkpointLabel !== undefined && (
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="font-mono text-xs font-normal text-muted-foreground">
           {checkpointLabel}
         </span>
       )}
-    </button>
+    </Button>
   );
 }
 
 function EmptyState() {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
-      <p className="text-sm font-medium">No active branches</p>
-      <p className="text-xs text-muted-foreground">
-        Run an agent in this repo and its work will show up here.
-      </p>
-    </div>
+    <Empty className="flex-1 border-0">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <GitBranchIcon />
+        </EmptyMedia>
+        <EmptyTitle>No active branches</EmptyTitle>
+        <EmptyDescription>
+          Run an agent in this repo and its work will show up here.
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 }

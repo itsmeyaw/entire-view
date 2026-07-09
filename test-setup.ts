@@ -15,3 +15,18 @@ const nativeFetch = globalThis.fetch;
 GlobalRegistrator.register();
 
 globalThis.fetch = nativeFetch;
+
+// happy-dom does not implement `Element.prototype.getAnimations` (part of the
+// Web Animations API). shadcn's base-ui ScrollArea calls it from a deferred
+// timeout after render to recompute scrollbar geometry; without it the timeout
+// throws noisy (but harmless) errors after tests complete. Provide a no-op
+// stub so component output stays pristine. Guarded so we never clobber a real
+// implementation if happy-dom adds one later.
+const elementProto = globalThis.Element?.prototype as
+  | (Element & { getAnimations?: () => Animation[] })
+  | undefined;
+if (elementProto && typeof elementProto.getAnimations !== "function") {
+  elementProto.getAnimations = function getAnimations(): Animation[] {
+    return [];
+  };
+}
