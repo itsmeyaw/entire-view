@@ -19,6 +19,8 @@
  */
 
 import { emptySnapshot, type DomainSnapshot } from "@/shared/snapshot";
+import { discoverLanes } from "./discovery";
+import { sortLanes } from "./lanes";
 
 /** Thrown by `readSnapshot` when `repoDir` is not inside a git repository. */
 export class NotAGitRepoError extends Error {
@@ -67,7 +69,25 @@ export async function readSnapshot(repoDir: string): Promise<DomainSnapshot> {
     throw new NotAGitRepoError(repoDir);
   }
 
-  // #3+ will populate lanes/sessions/etc. here, appending any parse problems
-  // to `warnings` rather than throwing.
-  return emptySnapshot(repoRoot);
+  const snapshot = emptySnapshot(repoRoot);
+
+  // #3: populate lanes from worktree branches ∪ branches with committed
+  // `entire` data. Discovery is fail-soft — any git/parse problem it hits is
+  // returned as a warning (and mirrored onto the affected lane) rather than
+  // thrown, honoring the fail-soft contract above. Sorting is a pure,
+  // #7-ready function (live-first, then recent activity). #5+ will attach
+  // sessions/transcripts to the discovered lanes here.
+  try {
+    const { lanes, warnings } = await discoverLanes(repoRoot);
+    snapshot.lanes = sortLanes(lanes);
+    snapshot.warnings.push(...warnings);
+  } catch (err) {
+    // Defensive: discovery should never throw, but if some unforeseen git
+    // failure escapes, degrade to an empty-but-valid snapshot with a warning
+    // rather than failing the whole request.
+    const message = err instanceof Error ? err.message : String(err);
+    snapshot.warnings.push(`lane discovery failed: ${message}`);
+  }
+
+  return snapshot;
 }

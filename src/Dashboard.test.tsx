@@ -7,7 +7,11 @@ import "../test-setup";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { Dashboard } from "./Dashboard";
-import { emptySnapshot, type DomainSnapshot } from "@/shared/snapshot";
+import {
+  emptySnapshot,
+  type DomainSnapshot,
+  type Lane,
+} from "@/shared/snapshot";
 
 afterEach(() => {
   cleanup();
@@ -44,5 +48,71 @@ describe("Dashboard", () => {
     );
 
     expect(queryByText(/no active branches/i)).toBeNull();
+  });
+
+  function snapshotWithLanes(lanes: Lane[]): DomainSnapshot {
+    return { ...emptySnapshot("/repo"), lanes };
+  }
+
+  test("renders one lane card per lane, exposing branch name and a selection role", async () => {
+    const lanes: Lane[] = [
+      {
+        branch: "feature/x",
+        hasEntireData: true,
+        status: "committed",
+        commitsAhead: 3,
+        base: "main",
+        latestCheckpoint: { id: "4c79817c4e8d", shortId: "4c79817c4e8d" },
+      },
+      { branch: "main", hasEntireData: false, status: "idle" },
+    ];
+
+    const { findAllByRole, getByText } = render(
+      <Dashboard fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))} />,
+    );
+
+    // #4 attaches click-to-select on these — expose them as buttons.
+    const cards = await findAllByRole("button", { name: /branch/i });
+    expect(cards.length).toBe(2);
+    expect(getByText("feature/x")).toBeDefined();
+    expect(getByText("main")).toBeDefined();
+  });
+
+  test("shows the latest checkpoint short id and commits-ahead badge", async () => {
+    const lanes: Lane[] = [
+      {
+        branch: "feature/x",
+        hasEntireData: true,
+        status: "committed",
+        commitsAhead: 3,
+        base: "main",
+        latestCheckpoint: { id: "4c79817c4e8d", shortId: "4c79817c4e8d" },
+      },
+    ];
+
+    const { findByText } = render(
+      <Dashboard fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))} />,
+    );
+
+    expect(await findByText(/4c79817c4e8d/)).toBeDefined();
+    expect(await findByText(/\+3/)).toBeDefined();
+  });
+
+  test("marks lanes that are checked out in a worktree", async () => {
+    const lanes: Lane[] = [
+      {
+        branch: "feature/wt",
+        hasEntireData: false,
+        status: "idle",
+        worktreePath: "/tmp/wt",
+      },
+    ];
+
+    const { findByTestId } = render(
+      <Dashboard fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))} />,
+    );
+
+    const card = await findByTestId("lane-feature/wt");
+    expect(card.getAttribute("data-worktree")).toBe("true");
   });
 });

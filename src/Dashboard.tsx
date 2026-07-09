@@ -15,7 +15,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchSnapshot as defaultFetchSnapshot } from "@/lib/api";
-import type { DomainSnapshot } from "@/shared/snapshot";
+import type { DomainSnapshot, Lane } from "@/shared/snapshot";
 
 export interface DashboardProps {
   /** Snapshot source; defaults to the real `/api/snapshot` client. */
@@ -96,15 +96,60 @@ function MasterPane({ state }: { state: LoadState }) {
     return <EmptyState />;
   }
 
-  // #3 replaces this with the live lane list.
   return (
-    <ul className="flex flex-col">
+    <ul className="flex flex-col" aria-label="Branch lanes">
       {state.snapshot.lanes.map((lane) => (
-        <li key={lane.branch} className="px-4 py-2 text-sm">
-          {lane.branch}
+        <li key={lane.branch}>
+          <LaneCard lane={lane} />
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * A single branch lane in the master list. Rendered as a button so #4 can
+ * attach click-to-select without restructuring (the accessible name includes
+ * "branch" so tests/screen-readers can find it). A stable `data-testid`
+ * (`lane-<branch>`) and `data-worktree` flag are exposed for selection and
+ * assertions.
+ */
+function LaneCard({ lane }: { lane: Lane }) {
+  const inWorktree = lane.worktreePath !== undefined;
+  const checkpointLabel = lane.latestCheckpoint?.shortId ?? lane.latestCheckpoint?.id;
+
+  return (
+    <button
+      type="button"
+      data-testid={`lane-${lane.branch}`}
+      data-worktree={inWorktree ? "true" : "false"}
+      data-status={lane.status ?? "committed"}
+      aria-label={`branch ${lane.branch}`}
+      className="flex w-full flex-col items-start gap-1 border-b border-border px-4 py-2 text-left hover:bg-accent"
+    >
+      <div className="flex w-full items-center gap-2">
+        <span className="truncate text-sm font-medium">{lane.branch}</span>
+        {inWorktree && (
+          <span
+            title="Checked out in a worktree"
+            aria-label="worktree"
+            className="text-xs text-muted-foreground"
+          >
+            ⧉
+          </span>
+        )}
+        {typeof lane.commitsAhead === "number" && lane.commitsAhead > 0 && (
+          <span className="ml-auto rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+            +{lane.commitsAhead}
+          </span>
+        )}
+      </div>
+      {checkpointLabel !== undefined && (
+        <span className="font-mono text-xs text-muted-foreground">
+          {checkpointLabel}
+        </span>
+      )}
+    </button>
   );
 }
 

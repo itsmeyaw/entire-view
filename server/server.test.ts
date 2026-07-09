@@ -39,7 +39,7 @@ describe("createServer", () => {
     expect(server.url).toBe(`http://127.0.0.1:${server.port}/`);
   });
 
-  test("GET /api/snapshot returns a valid empty domain snapshot as JSON", async () => {
+  test("GET /api/snapshot returns a valid domain snapshot as JSON", async () => {
     server = createServer({ repoDir, port: 0 });
 
     const res = await fetch(new URL("/api/snapshot", server.url));
@@ -48,7 +48,11 @@ describe("createServer", () => {
     expect(res.headers.get("content-type")).toContain("application/json");
 
     const snapshot = await res.json();
-    expect(snapshot.lanes).toEqual([]);
+    // A freshly-inited repo has its default branch checked out, so #3 yields a
+    // single idle lane for it and no soft-degradation warnings.
+    expect(Array.isArray(snapshot.lanes)).toBe(true);
+    expect(snapshot.lanes.length).toBe(1);
+    expect(snapshot.lanes[0].hasEntireData).toBe(false);
     expect(snapshot.warnings).toEqual([]);
     expect(snapshot.schemaVersion).toBe(SNAPSHOT_SCHEMA_VERSION);
     expect(typeof snapshot.generatedAt).toBe("string");

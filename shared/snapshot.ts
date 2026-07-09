@@ -68,18 +68,114 @@ export interface DomainSnapshot {
 }
 
 /**
- * A branch lane — the primary organizing unit of the dashboard (one lane per
- * branch with agent activity or a worktree checkout).
+ * Live/activity status of a lane.
  *
- * STUB: intentionally minimal for #2. #3 populates lanes and adds fields such
- * as branch name, worktree path, live/idle/committed status, latest
- * checkpoint, commits-ahead-of-base, and attribution. #4+ attach branch
- * detail, sessions, and trails. Kept as an open interface so later slices can
- * add fields without breaking this contract.
+ * #3 only ever produces `"committed"` (a branch with committed `entire` data)
+ * or `"idle"` (a worktree branch with no committed `entire` data yet). The
+ * `"live"` value is reserved for #7, which detects in-flight sessions from
+ * `.git/entire-sessions/` and promotes a lane to live. `sortLanes` already
+ * treats `"live"` as first-class so #7 only has to set the field.
+ */
+export type LaneStatus = "live" | "idle" | "committed";
+
+/**
+ * Token usage rollup for a checkpoint or session. Mirrors `entire`'s on-disk
+ * `token_usage` object (snake_case there, camelCase here). All counts are
+ * cumulative for the thing they describe.
+ */
+export interface TokenUsage {
+  inputTokens: number;
+  cacheCreationTokens: number;
+  cacheReadTokens: number;
+  outputTokens: number;
+  apiCallCount: number;
+}
+
+/**
+ * A condensed view of a committed checkpoint (the dir-level `metadata.json`
+ * `CheckpointSummary` on the `entire/checkpoints/v1` branch), trimmed to what
+ * a lane card needs. The `id` is shown IN FULL (ULID prefixes are ambiguous —
+ * never truncate a ULID from nowhere); use `shortId` for a compact display.
+ *
+ * #4 will attach richer per-checkpoint detail (files touched, per-session
+ * breakdown); #5 will attach the sessions/transcripts. Kept additive.
+ */
+export interface CheckpointSummary {
+  /** Full checkpoint id — either a 26-char ULID or a legacy 12-hex string. */
+  id: string;
+  /**
+   * A display-safe short form of `id` for badges/labels. For 12-hex ids this
+   * is the id itself; for ULIDs it is a leading slice purely for display (the
+   * full `id` remains authoritative for lookups).
+   */
+  shortId?: string;
+  /** ISO 8601 creation timestamp from the session metadata, if parseable. */
+  createdAt?: string;
+  /** Checkpoint strategy, e.g. "manual-commit" or "import". */
+  strategy?: string;
+  /** CLI version that wrote the checkpoint, if present. */
+  cliVersion?: string;
+  /** Aggregate token usage for the checkpoint, if present. */
+  tokenUsage?: TokenUsage;
+}
+
+/**
+ * A branch lane — the primary organizing unit of the dashboard (one lane per
+ * branch with committed `entire` data OR a worktree checkout).
+ *
+ * #3 populates: branch name, worktree path, entire-data flag, status, latest
+ * checkpoint, commits-ahead-of-base, and per-lane soft-degradation warnings.
+ *
+ * EXTENSION SEAMS (keep additive):
+ *   - #4 attaches branch-detail data (timeline, aggregate stats) to a lane.
+ *   - #5 attaches `sessions: Session[]` to a lane.
+ *   - #7 drives `status` to `"live"` from in-flight session state and re-sorts.
+ * Kept as an open interface so later slices add fields without breaking this
+ * contract.
  */
 export interface Lane {
   /** Branch name this lane represents (e.g. "main", "feature/foo"). */
   branch: string;
+
+  /**
+   * Absolute path to the git worktree that has this branch checked out, if
+   * any. Undefined for lanes surfaced solely because they carry committed
+   * `entire` data (no live worktree checkout).
+   */
+  worktreePath?: string;
+
+  /** True when commits reachable from this branch carry `entire` metadata. */
+  hasEntireData: boolean;
+
+  /**
+   * Live/activity status. #3 emits `"committed"` or `"idle"`; #7 will emit
+   * `"live"`. Optional so the contract stays additive and #7-unaware readers
+   * can ignore it.
+   */
+  status?: LaneStatus;
+
+  /**
+   * The most recent committed checkpoint associated with this branch, if the
+   * branch has any parseable `entire` data. Absent for worktree-only lanes.
+   */
+  latestCheckpoint?: CheckpointSummary;
+
+  /**
+   * Number of commits this branch is ahead of its base (merge-base against the
+   * repo's default branch). Undefined when the base is indeterminate.
+   */
+  commitsAhead?: number;
+
+  /** The base branch used to compute `commitsAhead`, if one was resolved. */
+  base?: string;
+
+  /**
+   * Per-lane soft-degradation flags. Populated when this lane's `entire` data
+   * was partially unreadable or in an unrecognized/newer format: the lane
+   * still renders, but the problem is surfaced here (and mirrored into the
+   * snapshot-level `warnings`). Absent/empty when the lane parsed cleanly.
+   */
+  warnings?: string[];
 }
 
 /**
