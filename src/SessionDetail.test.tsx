@@ -177,6 +177,41 @@ describe("SessionDetail", () => {
     expect(await findByText(/unparseable line/)).toBeDefined();
   });
 
+  test("re-fetches the transcript when followKey changes (follows new turns, #7)", async () => {
+    let calls = 0;
+    const fetcher = (): Promise<Transcript> => {
+      calls += 1;
+      return Promise.resolve({
+        ...TRANSCRIPT,
+        items: [{ kind: "user", text: `turn ${calls}` }],
+      });
+    };
+
+    const { findByText, rerender } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fetcher}
+        followKey="turn-a"
+      />,
+    );
+    expect(await findByText("turn 1")).toBeDefined();
+
+    // A live SSE update advances the turn; a new followKey re-fetches.
+    rerender(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fetcher}
+        followKey="turn-b"
+      />,
+    );
+    expect(await findByText("turn 2")).toBeDefined();
+    expect(calls).toBe(2);
+  });
+
   test("shows a loading state, then the transcript", async () => {
     let resolve!: (t: Transcript) => void;
     const pending = new Promise<Transcript>((r) => {

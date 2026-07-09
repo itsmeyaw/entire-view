@@ -191,6 +191,14 @@ export interface Lane {
    * snapshot-level `warnings`). Absent/empty when the lane parsed cleanly.
    */
   warnings?: string[];
+
+  /**
+   * #7 live: the in-flight session(s) currently running on this branch, read
+   * from `.git/entire-sessions/<uuid>.json` in the git COMMON dir. When present
+   * and non-empty, the reader promotes `status` to `"live"` and `sortLanes`
+   * lifts the lane to the top. Absent for lanes with no in-flight session.
+   */
+  liveSessions?: LiveSession[];
 }
 
 /* ===========================================================================
@@ -429,6 +437,65 @@ export interface Transcript {
   /** Soft-degradation flags collected while parsing the transcript. */
   warnings: string[];
 }
+
+/* ==========================================================================
+ * #7 — Real-time live sessions (ADDITIVE BLOCK).
+ *
+ * Everything below is added by issue #7 (real-time SSE updates). It is purely
+ * additive over the #2–#6 contract above (no existing field changes, no
+ * schema-version bump). A `LiveSession` is an IN-FLIGHT session tracked in
+ * `.git/entire-sessions/<uuid>.json` in the git COMMON dir (shared across all
+ * worktrees), as distinct from the committed {@link Session} shards on
+ * `entire/checkpoints/v1`. The reader maps each live session to its `branch`,
+ * promotes that lane's `status` to `"live"`, and attaches the live session(s)
+ * via {@link Lane.liveSessions} so the dashboard can render live progress
+ * (current turn, what the agent is doing, files being touched).
+ *
+ * This block is the reader/API half of #7; the SSE event contract that streams
+ * fresh snapshots to the client is documented on the `/api/events` route in
+ * `server/server.ts` and mirrored in `lib/events.ts`.
+ * ==========================================================================
+ */
+
+/**
+ * An in-flight ("live") agent session, read from a session-state file at
+ * `<git-common-dir>/entire-sessions/<uuid>.json`. Mirrors the on-disk state
+ * (snake_case there, camelCase here), trimmed to what a lane needs to show
+ * live progress. All fields beyond `sessionId` are optional so a partial /
+ * older state file still yields a valid `LiveSession` (fail-soft).
+ */
+export interface LiveSession {
+  /** Full session id (a UUID) — the `session_id` field, else the file's uuid. */
+  sessionId: string;
+  /**
+   * Branch this session is running on (the `branch` field — the branch HEAD
+   * pointed at on the session's last turn). Undefined for older state files
+   * that predate the field; such a session cannot be attached to a lane.
+   */
+  branch?: string;
+  /** Lifecycle phase, e.g. "active" / "idle" (the `phase` field). */
+  phase?: string;
+  /** Current turn id (`turn_id`) — changes as the agent takes new turns. */
+  turnId?: string;
+  /** The most recent user prompt (`last_prompt`), best-effort/truncated. */
+  lastPrompt?: string;
+  /** ISO 8601 time of the last interaction (`last_interaction_time`). */
+  lastInteractionTime?: string;
+  /** ISO 8601 session start time (`started_at`). */
+  startedAt?: string;
+  /** Agent that owns the session, e.g. "Claude Code" (`agent_type`). */
+  agentType?: string;
+  /** Absolute worktree path this session runs in (`worktree_path`). */
+  worktreePath?: string;
+  /** Number of checkpoints condensed so far this session (`checkpoint_count`). */
+  checkpointCount?: number;
+  /** Files touched so far this session (`files_touched`), when present. */
+  filesTouched?: string[];
+  /** Live cumulative token usage for the session (`token_usage`), when present. */
+  tokenUsage?: TokenUsage;
+}
+
+/* === end #7 live sessions block ========================================== */
 
 /**
  * Factory for the empty-but-valid snapshot. Used by the Reader when a repo has

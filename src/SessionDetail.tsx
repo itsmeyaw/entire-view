@@ -61,6 +61,14 @@ export interface SessionDetailProps {
     checkpointId: string,
     index: number,
   ) => Promise<Transcript>;
+  /**
+   * #7 live: an opaque key that, when it changes, forces a transcript re-fetch
+   * so an OPEN session follows new turns as they arrive over SSE. The Dashboard
+   * derives it from the matching live session's `turnId`/last-interaction time,
+   * so a new turn re-fetches without remounting. Unset for committed sessions
+   * (they never change), preserving their single fetch.
+   */
+  followKey?: string;
 }
 
 type LoadState =
@@ -73,6 +81,7 @@ export function SessionDetail({
   index,
   session,
   fetchTranscript = defaultFetchSessionTranscript,
+  followKey,
 }: SessionDetailProps) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [showAll, setShowAll] = useState(false);
@@ -95,7 +104,8 @@ export function SessionDetail({
     return () => {
       cancelled = true;
     };
-  }, [checkpointId, index, fetchTranscript]);
+    // #7 live: `followKey` in the deps re-runs the fetch when a new turn lands.
+  }, [checkpointId, index, fetchTranscript, followKey]);
 
   // Prefer the freshly-fetched session metadata; fall back to the prop.
   const meta =

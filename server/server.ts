@@ -11,7 +11,12 @@
  * network. `createServer` accepts `port: 0` to grab an ephemeral port, which
  * lets tests run many servers concurrently; it returns the resolved URL.
  *
- * The SSE stream (#7) will be added here as another `/api/*` route.
+ * ---------------------------------------------------------------------------
+ * #7 live: adds `GET /api/events`, a Server-Sent Events (SSE) stream. See
+ * `startEventStream` below for the event contract (the frontend's source of
+ * truth). It reuses ONE shared change stream (`server/watch.ts`) across all
+ * connected clients, so watchers/polling are set up once regardless of tab
+ * count. The stream is READ-ONLY like the rest of the reader.
  */
 
 import { existsSync } from "node:fs";
@@ -20,6 +25,7 @@ import type { Server } from "bun";
 import { readSnapshot, resolveRepoRoot } from "@/server/reader";
 import { readBranchDetail } from "@/server/reader/branch-detail";
 import { readSessionTranscript } from "@/server/reader/sessions";
+import { createChangeStream, type ChangeStream } from "@/server/watch";
 
 /** Options for {@link createServer}. */
 export interface CreateServerOptions {
@@ -36,6 +42,12 @@ export interface CreateServerOptions {
    * tests), falls back to the repo-root `index.html` template.
    */
   webRoot?: string;
+  /**
+   * #7 live: poll interval (ms) for the `/api/events` change stream (checkpoints
+   * ref + HEAD + sessions-dir fingerprint). Defaults to ~1s per the AC; tests
+   * pass a small value for speed.
+   */
+  pollMs?: number;
 }
 
 /** A running entire-view server plus its resolved bind info. */
@@ -78,9 +90,20 @@ function jsonResponse(body: unknown, status = 200): Response {
  * @returns the running server plus its resolved hostname/port/url.
  */
 export function createServer(options: CreateServerOptions): EntireViewServer {
-  const { repoDir, port = 0 } = options;
+  const { repoDir, port = 0, pollMs } = options;
   const webRoot = resolveWebRoot(options.webRoot);
   const indexHtml = join(webRoot, "index.html");
+
+  // #7 live: a SINGLE change stream shared by every SSE client. Created lazily
+  // on the first `/api/events` connection so a server that never streams pays
+  // no watcher cost, and torn down in `stop()`.
+  let changeStream: ChangeStream | undefined;
+  function getChangeStream(): ChangeStream {
+    if (changeStream === undefined) {
+      changeStream = createChangeStream({ repoDir, pollMs });
+    }
+    return changeStream;
+  }
 
   const raw = Bun.serve({
     hostname: HOSTNAME,
@@ -92,6 +115,11 @@ export function createServer(options: CreateServerOptions): EntireViewServer {
       if (pathname === "/api/snapshot") {
         const snapshot = await readSnapshot(repoDir);
         return jsonResponse(snapshot);
+      }
+
+      // #7 live: `GET /api/events` — Server-Sent Events stream.
+      if (pathname === "/api/events") {
+        return startEventStream(repoDir, getChangeStream(), req.signal);
       }
 
       // #4 branch detail: `GET /api/branch/:branch`. The branch segment is
@@ -161,6 +189,120 @@ export function createServer(options: CreateServerOptions): EntireViewServer {
     hostname: HOSTNAME,
     port: resolvedPort,
     url: `http://${HOSTNAME}:${resolvedPort}/`,
-    stop: () => raw.stop(),
+    stop: () => {
+      // Tear down the shared change stream (watchers + poll timer) before the
+      // HTTP server so no orphaned timers/watchers survive the server.
+      changeStream?.close();
+      changeStream = undefined;
+      raw.stop();
+    },
   };
+}
+
+/**
+ * #7 live — SSE EVENT CONTRACT (the frontend's source of truth).
+ *
+ * `GET /api/events` responds `text/event-stream` and pushes named events:
+ *
+ *   event: snapshot
+ *   data: <DomainSnapshot as JSON>
+ *
+ *     A full, fresh {@link DomainSnapshot} — sent ONCE immediately on connect
+ *     (so a client needs no separate `/api/snapshot` fetch) and again after
+ *     EVERY detected change (a live session file write, a checkpoints-ref move,
+ *     or a HEAD move). The client replaces its snapshot state wholesale; lanes
+ *     re-render with live/idle/committed status + live progress, new checkpoints
+ *     appear, and an open transcript can re-fetch to follow new turns.
+ *
+ *   event: ping
+ *   data: {}
+ *
+ *     A periodic keep-alive comment-substitute so proxies don't idle-close the
+ *     connection. Clients ignore it.
+ *
+ * Rationale for "whole snapshot per change" over granular diffs: the snapshot
+ * is small (lane summaries only; transcripts are fetched lazily) and the reader
+ * is fail-soft + debounced, so re-reading on each debounced change is simple and
+ * robust. Granular `lane-updated`/`checkpoint`/`transcript` events remain a
+ * future refinement layered on this same route.
+ *
+ * Reconnect: SSE clients (browser `EventSource`) auto-reconnect on drop; each
+ * reconnect re-receives a fresh `snapshot` event, so no server-side cursor is
+ * needed. The stream ends when the client disconnects (`req.signal` aborts).
+ */
+function startEventStream(
+  repoDir: string,
+  changeStream: ChangeStream,
+  signal: AbortSignal,
+): Response {
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      let closed = false;
+      let pingTimer: ReturnType<typeof setInterval> | undefined;
+      let unsubscribe: (() => void) | undefined;
+
+      const send = (event: string, data: unknown): void => {
+        if (closed) return;
+        try {
+          const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+          controller.enqueue(encoder.encode(payload));
+        } catch {
+          // Controller already closed (client gone) — stop pushing.
+          cleanup();
+        }
+      };
+
+      const pushSnapshot = async (): Promise<void> => {
+        try {
+          const snapshot = await readSnapshot(repoDir);
+          send("snapshot", snapshot);
+        } catch {
+          // readSnapshot only throws for not-a-git-repo, which can't happen for
+          // a server bound to a repo; ignore defensively rather than kill the
+          // stream.
+        }
+      };
+
+      const cleanup = (): void => {
+        if (closed) return;
+        closed = true;
+        unsubscribe?.();
+        if (pingTimer !== undefined) clearInterval(pingTimer);
+        try {
+          controller.close();
+        } catch {
+          // already closed
+        }
+      };
+
+      // 1) Initial snapshot so the client renders immediately on connect.
+      void pushSnapshot();
+
+      // 2) On every debounced change, push a fresh snapshot.
+      unsubscribe = changeStream.subscribe(() => {
+        void pushSnapshot();
+      });
+
+      // 3) Keep-alive pings.
+      pingTimer = setInterval(() => send("ping", {}), 15000);
+
+      // 4) End the stream when the client disconnects.
+      if (signal.aborted) {
+        cleanup();
+      } else {
+        signal.addEventListener("abort", cleanup, { once: true });
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      connection: "keep-alive",
+    },
+  });
 }

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type EntireViewServer } from "./server";
@@ -165,6 +165,159 @@ describe("GET /api/branch/:branch", () => {
     expect(Array.isArray(detail.timeline)).toBe(true);
     expect(detail.stats.checkpointCount).toBe(0);
     expect(detail.stats.sessionCount).toBe(0);
+  });
+});
+
+describe("GET /api/events (SSE, #7)", () => {
+  let repoDir: string;
+  let server: EntireViewServer | undefined;
+
+  beforeAll(async () => {
+    repoDir = await mkdtemp(join(tmpdir(), "entire-view-sse-"));
+    await git(repoDir, ["init", "-q", "-b", "main"]);
+    await git(repoDir, ["config", "user.email", "t@example.com"]);
+    await git(repoDir, ["config", "user.name", "Test"]);
+    await git(repoDir, ["config", "commit.gpgsign", "false"]);
+    await git(repoDir, ["commit", "--allow-empty", "-q", "-m", "init"]);
+  });
+
+  afterEach(() => {
+    server?.stop();
+    server = undefined;
+  });
+
+  afterAll(async () => {
+    await rm(repoDir, { recursive: true, force: true });
+  });
+
+  interface SseEvent {
+    event: string;
+    data: string;
+  }
+
+  /**
+   * Read SSE frames from `res.body` until `predicate` matches (or timeout).
+   * `onEvent` fires after each parsed event so a test can trigger a side effect
+   * (e.g. mutate a session file) once the initial snapshot has arrived, all on
+   * the SAME reader (the body can only be locked by one reader).
+   *
+   * NOTE: reads are driven in a tight loop and NEVER raced against a timer —
+   * racing `reader.read()` against a timeout abandons the pending read, and the
+   * next `read()` call then steals the chunk, silently dropping SSE frames.
+   * Instead a wall-clock deadline cancels the reader (unblocking a pending read
+   * with `done: true`).
+   */
+  async function readEvents(
+    res: Response,
+    predicate: (events: SseEvent[]) => boolean,
+    onEvent?: (event: SseEvent, all: SseEvent[]) => void,
+    timeoutMs = 4000,
+  ): Promise<SseEvent[]> {
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    const events: SseEvent[] = [];
+    let buffer = "";
+    let done = false;
+
+    // A hard deadline that cancels the reader, unblocking any pending read.
+    const timer = setTimeout(() => {
+      void reader.cancel();
+    }, timeoutMs);
+
+    try {
+      while (!done) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+
+        let idx: number;
+        while ((idx = buffer.indexOf("\n\n")) !== -1) {
+          const frame = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          let event = "message";
+          const dataLines: string[] = [];
+          for (const line of frame.split("\n")) {
+            if (line.startsWith("event:")) event = line.slice(6).trim();
+            else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+          }
+          if (dataLines.length > 0) {
+            const evt = { event, data: dataLines.join("\n") };
+            events.push(evt);
+            onEvent?.(evt, events);
+          }
+        }
+        if (predicate(events)) {
+          done = true;
+        }
+      }
+    } catch {
+      // reader.cancel() from the deadline rejects the pending read — expected.
+    } finally {
+      clearTimeout(timer);
+      await reader.cancel().catch(() => {});
+    }
+    return events;
+  }
+
+  test("streams text/event-stream and sends an initial snapshot event", async () => {
+    server = createServer({ repoDir, port: 0, pollMs: 40 });
+
+    const res = await fetch(new URL("/api/events", server.url), {
+      headers: { accept: "text/event-stream" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+
+    const events = await readEvents(res, (evts) =>
+      evts.some((e) => e.event === "snapshot"),
+    );
+    const snap = events.find((e) => e.event === "snapshot");
+    expect(snap).toBeDefined();
+    const parsed = JSON.parse(snap!.data);
+    expect(parsed.schemaVersion).toBe(SNAPSHOT_SCHEMA_VERSION);
+    expect(Array.isArray(parsed.lanes)).toBe(true);
+  });
+
+  test("emits a fresh snapshot event when a session file is written", async () => {
+    server = createServer({ repoDir, port: 0, pollMs: 40 });
+
+    const res = await fetch(new URL("/api/events", server.url), {
+      headers: { accept: "text/event-stream" },
+    });
+
+    // On the SAME reader: after the FIRST snapshot arrives, mutate a session
+    // file; the watcher should then push a SECOND, updated snapshot.
+    let mutated = false;
+    const events = await readEvents(
+      res,
+      (evts) => evts.filter((e) => e.event === "snapshot").length >= 2,
+      (_evt, all) => {
+        if (!mutated && all.some((e) => e.event === "snapshot")) {
+          mutated = true;
+          const sessionsDir = join(repoDir, ".git", "entire-sessions");
+          void mkdir(sessionsDir, { recursive: true }).then(() =>
+            writeFile(
+              join(sessionsDir, "22222222-3333-4444-5555-666666666666.json"),
+              JSON.stringify({
+                session_id: "22222222-3333-4444-5555-666666666666",
+                branch: "main",
+                phase: "active",
+                turn_id: "live-turn",
+              }),
+            ),
+          );
+        }
+      },
+    );
+
+    const snaps = events.filter((e) => e.event === "snapshot");
+    expect(snaps.length).toBeGreaterThanOrEqual(2);
+    const latest = JSON.parse(snaps[snaps.length - 1].data);
+    const liveLane = latest.lanes.find(
+      (l: { status?: string }) => l.status === "live",
+    );
+    expect(liveLane).toBeDefined();
+    expect(liveLane.liveSessions[0].turnId).toBe("live-turn");
   });
 });
 
