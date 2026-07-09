@@ -1,0 +1,3 @@
+[submodule "entire-cli"]
+	path = entire-cli
+	url = git@github.com:entireio/cli.git
