@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readSnapshot } from "./index";
@@ -166,6 +166,54 @@ describe("readSnapshot", () => {
       // Full ids, not truncated.
       expect(session?.checkpointId).toBe(withCheckpoint?.latestCheckpoint?.id);
       expect(typeof session?.index).toBe("number");
+    });
+  });
+
+  describe("live-session enrichment (#7)", () => {
+    let repoDir: string;
+
+    async function git(cwd: string, args: string[]) {
+      const proc = Bun.spawn(["git", ...args], {
+        cwd,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const code = await proc.exited;
+      if (code !== 0) throw new Error(`git ${args.join(" ")} failed (${code})`);
+    }
+
+    beforeAll(async () => {
+      repoDir = await makeTempDir("entire-view-reader-live-");
+      await git(repoDir, ["init", "-q", "-b", "main"]);
+      // Write a live session-state file in the git common dir for `main`.
+      const sessionsDir = join(repoDir, ".git", "entire-sessions");
+      await mkdir(sessionsDir, { recursive: true });
+      await writeFile(
+        join(sessionsDir, "11111111-2222-3333-4444-555555555555.json"),
+        JSON.stringify({
+          session_id: "11111111-2222-3333-4444-555555555555",
+          branch: "main",
+          phase: "active",
+          turn_id: "abc123",
+          last_prompt: "keep going",
+          agent_type: "Claude Code",
+        }),
+      );
+    });
+
+    afterAll(async () => {
+      await rm(repoDir, { recursive: true, force: true });
+    });
+
+    test("promotes the lane with a live session to status 'live' and attaches it", async () => {
+      const snapshot = await readSnapshot(repoDir);
+      const main = snapshot.lanes.find((l) => l.branch === "main");
+      expect(main).toBeDefined();
+      expect(main?.status).toBe("live");
+      expect(main?.liveSessions).toHaveLength(1);
+      expect(main?.liveSessions?.[0].turnId).toBe("abc123");
+      // Live lanes sort first.
+      expect(snapshot.lanes[0].branch).toBe("main");
     });
   });
 

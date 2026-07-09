@@ -209,6 +209,94 @@ describe("Dashboard", () => {
   });
 });
 
+describe("Dashboard live (#7)", () => {
+  function snapshotWithLanes(lanes: Lane[]): DomainSnapshot {
+    return { ...emptySnapshot("/repo"), lanes };
+  }
+
+  test("shows live progress for a lane with a live session", async () => {
+    const lanes: Lane[] = [
+      {
+        branch: "feature/live",
+        hasEntireData: true,
+        status: "live",
+        liveSessions: [
+          {
+            sessionId: "live-1",
+            branch: "feature/live",
+            phase: "active",
+            turnId: "turn-1",
+            lastPrompt: "implement the thing",
+            agentType: "Claude Code",
+          },
+        ],
+      },
+    ];
+
+    const { findByTestId } = render(
+      <Dashboard fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))} />,
+    );
+
+    const card = await findByTestId("lane-feature/live");
+    expect(card.getAttribute("data-status")).toBe("live");
+    // Live progress (last prompt) surfaces on the card.
+    expect(card.textContent).toContain("implement the thing");
+  });
+
+  test("updates lanes in real time from an SSE snapshot event (no manual refresh)", async () => {
+    let pushSnapshot: ((s: DomainSnapshot) => void) | undefined;
+    const initial = snapshotWithLanes([
+      { branch: "feature/x", hasEntireData: false, status: "idle" },
+    ]);
+
+    const { findByTestId } = render(
+      <Dashboard
+        fetchSnapshot={fixedSnapshot(initial)}
+        subscribeToSnapshots={({ onSnapshot }) => {
+          pushSnapshot = onSnapshot;
+          return { close() {} };
+        }}
+      />,
+    );
+
+    const before = await findByTestId("lane-feature/x");
+    expect(before.getAttribute("data-status")).toBe("idle");
+
+    // Server pushes a fresh snapshot over SSE promoting the lane to live.
+    pushSnapshot!(
+      snapshotWithLanes([
+        {
+          branch: "feature/x",
+          hasEntireData: true,
+          status: "live",
+          liveSessions: [
+            { sessionId: "s", branch: "feature/x", phase: "active", turnId: "t" },
+          ],
+        },
+      ]),
+    );
+
+    await waitFor(() => {
+      const el = document.querySelector('[data-testid="lane-feature/x"]');
+      expect(el?.getAttribute("data-status")).toBe("live");
+    });
+  });
+
+  test("shows a connection status indicator", async () => {
+    const { findByTestId } = render(
+      <Dashboard
+        fetchSnapshot={fixedSnapshot(emptySnapshot("/repo"))}
+        subscribeToSnapshots={({ onStatus }) => {
+          onStatus?.("connected");
+          return { close() {} };
+        }}
+      />,
+    );
+    const indicator = await findByTestId("connection-status");
+    expect(indicator).toBeDefined();
+  });
+});
+
 describe("Dashboard master–detail selection", () => {
   const lanes: Lane[] = [
     {

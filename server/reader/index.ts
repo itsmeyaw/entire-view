@@ -22,6 +22,10 @@ import { emptySnapshot, type DomainSnapshot } from "@/shared/snapshot";
 import { discoverLanes } from "./discovery";
 import { sortLanes } from "./lanes";
 import { enrichLanesWithSessions } from "./sessions";
+import {
+  enrichLanesWithLiveSessions,
+  readLiveSessions,
+} from "./live-sessions";
 
 /** Thrown by `readSnapshot` when `repoDir` is not inside a git repository. */
 export class NotAGitRepoError extends Error {
@@ -88,6 +92,16 @@ export async function readSnapshot(repoDir: string): Promise<DomainSnapshot> {
     // warning (mirrored onto the lane) rather than throwing.
     const sessionWarnings = await enrichLanesWithSessions(repoRoot, lanes);
     snapshot.warnings.push(...sessionWarnings);
+
+    // #7 live: read in-flight sessions from `<git-common-dir>/entire-sessions/`
+    // (shared across all worktrees) and promote each matching lane's `status`
+    // to "live" + attach live-progress info. Kept SEPARATE from the #5 committed
+    // enrichment above and fail-soft (partial/mid-write files are skipped with a
+    // warning). Re-sorting via sortLanes then lifts the live lanes to the top.
+    const { live, warnings: liveWarnings } = await readLiveSessions(repoRoot);
+    snapshot.warnings.push(...liveWarnings);
+    const enrichWarnings = enrichLanesWithLiveSessions(lanes, live);
+    snapshot.warnings.push(...enrichWarnings);
 
     snapshot.lanes = sortLanes(lanes);
   } catch (err) {
