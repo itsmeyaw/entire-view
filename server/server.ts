@@ -24,6 +24,7 @@ import { join } from "node:path";
 import type { Server } from "bun";
 import { readSnapshot, resolveRepoRoot } from "@/server/reader";
 import { readBranchDetail } from "@/server/reader/branch-detail";
+import { readLandingCommit } from "@/server/reader/git-context";
 import { readSessionTranscript } from "@/server/reader/sessions";
 import { createChangeStream, type ChangeStream } from "@/server/watch";
 
@@ -158,6 +159,24 @@ export function createServer(options: CreateServerOptions): EntireViewServer {
           index,
         );
         return jsonResponse(transcript);
+      }
+
+      // #6: landing commit + diffs for a checkpoint (git-as-context). The
+      // checkpoint id is URL-encoded. The reader is fail-soft and resolves the
+      // user commit whose `Entire-Checkpoint` trailer matches; when none does,
+      // there is genuinely no landing commit for this checkpoint => 404 JSON.
+      const commitMatch = /^\/api\/commit\/([^/]+)$/.exec(pathname);
+      if (commitMatch) {
+        const checkpointId = decodeURIComponent(commitMatch[1]);
+        const repoRoot = (await resolveRepoRoot(repoDir)) ?? repoDir;
+        const landing = await readLandingCommit(repoRoot, checkpointId);
+        if (landing === undefined) {
+          return jsonResponse(
+            { error: "no landing commit", checkpointId },
+            404,
+          );
+        }
+        return jsonResponse(landing);
       }
 
       // Reserved API namespace — anything else under /api is a real 404.

@@ -3,7 +3,7 @@ import "../test-setup";
 import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { SessionDetail } from "./SessionDetail";
-import type { Session, Transcript } from "@/shared/snapshot";
+import type { LandingCommit, Session, Transcript } from "@/shared/snapshot";
 
 afterEach(() => {
   cleanup();
@@ -59,6 +59,53 @@ const TRANSCRIPT: Transcript = {
 
 function fixed(transcript: Transcript): () => Promise<Transcript> {
   return () => Promise.resolve(transcript);
+}
+
+const LANDING: LandingCommit = {
+  checkpointId: "90bb4c56307d",
+  sha: "a".repeat(40),
+  shortSha: "aaaaaaa",
+  subject: "feat: land the work",
+  message: "feat: land the work\n\nEntire-Checkpoint: 90bb4c56307d",
+  committedAt: "2026-07-09T20:30:00.000Z",
+  author: "Test",
+  trailers: {
+    checkpoint: "90bb4c56307d",
+    session: "b591971e-f20a-4d42-9916-f8de02d0f617",
+    strategy: "manual-commit",
+    attribution: "73% agent (146/200 lines)",
+  },
+  attribution: {
+    agentPercentage: 73,
+    agentLines: 146,
+    totalLines: 200,
+    humanLines: 54,
+  },
+  base: "main",
+  commitsAhead: 2,
+  files: [
+    {
+      path: "src/foo.ts",
+      status: "modified",
+      addedLines: 1,
+      removedLines: 1,
+      hunks: [
+        {
+          header: "@@ -1,1 +1,1 @@",
+          lines: [
+            { kind: "removed", content: "const b = 2;" },
+            { kind: "added", content: "const b = 3;" },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+function fixedLanding(
+  lc: LandingCommit | undefined,
+): () => Promise<LandingCommit | undefined> {
+  return () => Promise.resolve(lc);
 }
 
 describe("SessionDetail", () => {
@@ -210,6 +257,58 @@ describe("SessionDetail", () => {
     );
     expect(await findByText("turn 2")).toBeDefined();
     expect(calls).toBe(2);
+  });
+
+  test("shows the landing commit's trailers and base→HEAD relation (#6)", async () => {
+    const { findByTestId } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+        fetchLandingCommit={fixedLanding(LANDING)}
+      />,
+    );
+    const section = await findByTestId("landing-commit");
+    const text = section.textContent ?? "";
+    // landing commit subject + short sha
+    expect(text).toContain("feat: land the work");
+    expect(text).toContain("aaaaaaa");
+    // trailers surfaced
+    expect(text).toContain("manual-commit");
+    // base→HEAD relation
+    expect(text).toMatch(/2 ahead of main/i);
+  });
+
+  test("renders the touched-file diff scoped to the landing commit (#6)", async () => {
+    const { findByTestId, getByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+        fetchLandingCommit={fixedLanding(LANDING)}
+      />,
+    );
+    expect(await findByTestId("diff-view")).toBeDefined();
+    expect(getByText("const b = 3;")).toBeDefined();
+    expect(getByText("const b = 2;")).toBeDefined();
+  });
+
+  test("gracefully omits the git-context section when there is no landing commit (#6)", async () => {
+    const { findByText, queryByTestId } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+        fetchLandingCommit={fixedLanding(undefined)}
+      />,
+    );
+    // transcript still renders
+    expect(await findByText("explore the repo")).toBeDefined();
+    // no diff view mounted
+    expect(queryByTestId("diff-view")).toBeNull();
   });
 
   test("shows a loading state, then the transcript", async () => {

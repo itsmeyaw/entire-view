@@ -450,6 +450,16 @@ function LaneCard({
           )}
           {/* #7 live: live-progress line (phase + current prompt/turn). */}
           {isLive && liveSession && <LiveProgress session={liveSession} />}
+          {/* #6 attribution indicator: agent vs human share of latest work. */}
+          {lane.attribution?.agentPercentage !== undefined && (
+            <Badge
+              data-testid={`lane-attribution-${lane.branch}`}
+              variant="outline"
+              className="font-normal"
+            >
+              {`${Math.round(lane.attribution.agentPercentage)}% agent`}
+            </Badge>
+          )}
         </Button>
       </div>
 

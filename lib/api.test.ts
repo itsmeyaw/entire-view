@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   fetchBranchDetail,
+  fetchLandingCommit,
   fetchSessionTranscript,
+  landingCommitUrl,
   sessionTranscriptUrl,
 } from "./api";
-import type { BranchDetail } from "@/shared/snapshot";
+import type { BranchDetail, LandingCommit } from "@/shared/snapshot";
 
 const realFetch = globalThis.fetch;
 
@@ -94,5 +96,46 @@ describe("fetchSessionTranscript", () => {
     globalThis.fetch = (async () =>
       new Response("nope", { status: 500 })) as typeof fetch;
     expect(fetchSessionTranscript("x", 0)).rejects.toThrow(/failed/i);
+  });
+});
+
+describe("landingCommitUrl (#6)", () => {
+  test("builds the commit endpoint path from the checkpoint id", () => {
+    expect(landingCommitUrl("90bb4c56307d")).toBe("/api/commit/90bb4c56307d");
+  });
+
+  test("url-encodes the checkpoint id", () => {
+    expect(landingCommitUrl("a/b")).toBe("/api/commit/a%2Fb");
+  });
+});
+
+describe("fetchLandingCommit (#6)", () => {
+  test("fetches and returns the landing-commit JSON", async () => {
+    const payload: LandingCommit = {
+      checkpointId: "90bb4c56307d",
+      sha: "a".repeat(40),
+      shortSha: "aaaaaaa",
+      subject: "feat: land",
+      message: "feat: land\n\nEntire-Checkpoint: 90bb4c56307d",
+      trailers: { checkpoint: "90bb4c56307d" },
+      files: [],
+    };
+    const { calls } = stubFetch(
+      () => new Response(JSON.stringify(payload), { status: 200 }),
+    );
+    const lc = await fetchLandingCommit("90bb4c56307d");
+    expect(calls[0]).toBe("/api/commit/90bb4c56307d");
+    expect(lc?.checkpointId).toBe("90bb4c56307d");
+  });
+
+  test("returns undefined on a 404 (no landing commit)", async () => {
+    stubFetch(() => new Response("nope", { status: 404 }));
+    const lc = await fetchLandingCommit("ffffffffffff");
+    expect(lc).toBeUndefined();
+  });
+
+  test("throws on other non-ok responses", async () => {
+    stubFetch(() => new Response("boom", { status: 500 }));
+    await expect(fetchLandingCommit("x")).rejects.toThrow(/500/);
   });
 });

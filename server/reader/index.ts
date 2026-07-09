@@ -20,6 +20,7 @@
 
 import { emptySnapshot, type DomainSnapshot } from "@/shared/snapshot";
 import { discoverLanes } from "./discovery";
+import { enrichLanesWithAttribution } from "./git-context";
 import { sortLanes } from "./lanes";
 import { enrichLanesWithSessions } from "./sessions";
 import {
@@ -92,6 +93,13 @@ export async function readSnapshot(repoDir: string): Promise<DomainSnapshot> {
     // warning (mirrored onto the lane) rather than throwing.
     const sessionWarnings = await enrichLanesWithSessions(repoRoot, lanes);
     snapshot.warnings.push(...sessionWarnings);
+
+    // #6: attach the per-lane attribution indicator (agent vs human share) for
+    // the lane's LATEST work, parsed from its latest checkpoint's landing-commit
+    // `Entire-Attribution` trailer. Fail-soft — any unreadable landing commit
+    // degrades into a warning (mirrored onto the lane) rather than throwing.
+    const attributionWarnings = await enrichLanesWithAttribution(repoRoot, lanes);
+    snapshot.warnings.push(...attributionWarnings);
 
     // #7 live: read in-flight sessions from `<git-common-dir>/entire-sessions/`
     // (shared across all worktrees) and promote each matching lane's `status`

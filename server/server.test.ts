@@ -383,3 +383,64 @@ describe("GET /api/session/:checkpointId/:index (#5)", () => {
     expect(transcript.warnings.length).toBeGreaterThan(0);
   });
 });
+
+describe("GET /api/commit/:checkpointId (#6)", () => {
+  let repoDir: string;
+  let server: EntireViewServer | undefined;
+  const CP = "90bb4c56307d";
+
+  beforeAll(async () => {
+    repoDir = await mkdtemp(join(tmpdir(), "entire-view-commit-api-"));
+    await git(repoDir, ["init", "-q", "-b", "main"]);
+    await git(repoDir, ["config", "user.email", "t@example.com"]);
+    await git(repoDir, ["config", "user.name", "Test"]);
+    await git(repoDir, ["config", "commit.gpgsign", "false"]);
+    await git(repoDir, ["commit", "--allow-empty", "-q", "-m", "base"]);
+    await git(repoDir, ["checkout", "-q", "-b", "feature/land"]);
+    await Bun.write(join(repoDir, "a.txt"), "one\ntwo\n");
+    await git(repoDir, ["add", "."]);
+    const msg = [
+      "feat: landing",
+      "",
+      `Entire-Checkpoint: ${CP}`,
+      "Entire-Strategy: manual-commit",
+      "Entire-Attribution: 73% agent (146/200 lines)",
+    ].join("\n");
+    await git(repoDir, ["commit", "-q", "-m", msg]);
+    await git(repoDir, ["checkout", "-q", "main"]);
+  });
+
+  afterEach(() => {
+    server?.stop();
+    server = undefined;
+  });
+
+  afterAll(async () => {
+    await rm(repoDir, { recursive: true, force: true });
+  });
+
+  test("returns the landing commit with trailers, attribution, and diffs", async () => {
+    server = createServer({ repoDir, port: 0 });
+    const res = await fetch(new URL(`/api/commit/${CP}`, server.url));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    const lc = await res.json();
+    expect(lc.checkpointId).toBe(CP);
+    expect(lc.subject).toBe("feat: landing");
+    expect(lc.trailers.checkpoint).toBe(CP);
+    expect(lc.trailers.strategy).toBe("manual-commit");
+    expect(lc.attribution.agentPercentage).toBe(73);
+    expect(Array.isArray(lc.files)).toBe(true);
+    expect(lc.files.some((f: { path: string }) => f.path === "a.txt")).toBe(true);
+    expect(lc.base).toBe("main");
+  });
+
+  test("returns 404 JSON for a checkpoint with no landing commit (fail-soft)", async () => {
+    server = createServer({ repoDir, port: 0 });
+    const res = await fetch(
+      new URL("/api/commit/ffffffffffff", server.url),
+    );
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("application/json");
+  });
+});
