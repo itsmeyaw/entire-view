@@ -1,0 +1,21 @@
+/grill-with-docs We are starting this project. This project is a local visualization tool for the `entire` framework. The entire framework embeds agentic infomration into the git message and it also saves to a directory. You can learn the mechanism inside the @entire-cli/ directory. The visualization should cover all the informations both from entire and git. The tool will be executed using `entire-view` inside a local repository directory, then it will start a local server that provides a web that visualize the data in real time.
+
+---
+
+I am also unsure, so I am leaning toward more structured view that allows more information to be viewed at one time, but I do not want to overwhelm the user. What I have in mind is that one repository can be have multiple actively developed branches thanks to git worktrees and agent fleets. I want to be able to visualize those in real time.
+
+---
+
+/to-prd
+
+---
+
+/strategic-compact
+
+---
+
+/to-issues Create issues from PRD
+
+---
+
+/strategic-compact

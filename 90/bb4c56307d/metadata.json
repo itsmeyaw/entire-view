@@ -1,0 +1,54 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "90bb4c56307d",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 6,
+  "files_touched": [
+    ".gitignore",
+    ".oxlintrc.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CONTEXT.md",
+    "README.md",
+    "bun.lock",
+    "components.json",
+    "components/ui/button.tsx",
+    "docs/adr/0001-read-entire-data-directly.md",
+    "docs/agents/domain.md",
+    "docs/agents/issue-tracker.md",
+    "docs/agents/triage-labels.md",
+    "index.html",
+    "lib/utils.ts",
+    "package.json",
+    "public/favicon.svg",
+    "public/icons.svg",
+    "src/App.css",
+    "src/App.tsx",
+    "src/assets/hero.png",
+    "src/assets/react.svg",
+    "src/assets/vite.svg",
+    "src/index.css",
+    "src/main.tsx",
+    "tsconfig.app.json",
+    "tsconfig.json",
+    "tsconfig.node.json",
+    "vite.config.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/90/bb4c56307d/0/metadata.json",
+      "transcript": "/90/bb4c56307d/0/full.jsonl",
+      "compact_transcript": "/90/bb4c56307d/0/transcript.jsonl",
+      "content_hash": "/90/bb4c56307d/0/content_hash.txt",
+      "prompt": "/90/bb4c56307d/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 41617,
+    "cache_creation_tokens": 364236,
+    "cache_read_tokens": 2588111,
+    "output_tokens": 49166,
+    "api_call_count": 44
+  }
+}

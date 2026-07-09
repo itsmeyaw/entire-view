@@ -1,0 +1,289 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "90bb4c56307d",
+  "session_id": "b591971e-f20a-4d42-9916-f8de02d0f617",
+  "strategy": "manual-commit",
+  "created_at": "2026-07-09T20:29:37.684514Z",
+  "branch": "main",
+  "checkpoints_count": 6,
+  "save_step_count": 6,
+  "files_touched": [
+    ".gitignore",
+    ".oxlintrc.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CONTEXT.md",
+    "README.md",
+    "bun.lock",
+    "components.json",
+    "components/ui/button.tsx",
+    "docs/adr/0001-read-entire-data-directly.md",
+    "docs/agents/domain.md",
+    "docs/agents/issue-tracker.md",
+    "docs/agents/triage-labels.md",
+    "index.html",
+    "lib/utils.ts",
+    "package.json",
+    "public/favicon.svg",
+    "public/icons.svg",
+    "src/App.css",
+    "src/App.tsx",
+    "src/assets/hero.png",
+    "src/assets/react.svg",
+    "src/assets/vite.svg",
+    "src/index.css",
+    "src/main.tsx",
+    "tsconfig.app.json",
+    "tsconfig.json",
+    "tsconfig.node.json",
+    "vite.config.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "us.anthropic.claude-opus-4-8[1m]",
+  "turn_id": "feaa9de3d82b",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 41617,
+    "cache_creation_tokens": 364236,
+    "cache_read_tokens": 2588111,
+    "output_tokens": 49166,
+    "api_call_count": 44
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-grill-with-docs-2026-07-09T19:08:18.906008Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "grill-with-docs"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "8ee31fcd9e16",
+      "timestamp": "2026-07-09T19:08:18.906008Z",
+      "native": {
+        "command": "/grill-with-docs"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/grill-with-docs",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "prompt-skill-claude-code-to-prd-2026-07-09T19:43:07.291533Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "to-prd"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "7352c800e0bc",
+      "timestamp": "2026-07-09T19:43:07.291533Z",
+      "native": {
+        "command": "/to-prd"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/to-prd",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "prompt-skill-claude-code-strategic-compact-2026-07-09T20:13:24.755712Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "strategic-compact"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "4ecb065ec706",
+      "timestamp": "2026-07-09T20:13:24.755712Z",
+      "native": {
+        "command": "/strategic-compact"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/strategic-compact",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "prompt-skill-claude-code-to-issues-2026-07-09T20:18:43.012429Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "to-issues"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "10b87ae32188",
+      "timestamp": "2026-07-09T20:18:43.012429Z",
+      "native": {
+        "command": "/to-issues"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/to-issues",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "prompt-skill-claude-code-strategic-compact-2026-07-09T20:29:01.871333Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "strategic-compact"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "feaa9de3d82b",
+      "timestamp": "2026-07-09T20:29:01.871333Z",
+      "native": {
+        "command": "/strategic-compact"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/strategic-compact",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 6
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-07-09T20:29:37.632994Z",
+    "agent_lines": 5,
+    "agent_removed": 0,
+    "human_added": 52,
+    "human_modified": 19,
+    "human_removed": 0,
+    "total_committed": 76,
+    "total_lines_changed": 76,
+    "agent_percentage": 6.578947368421052,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 2054,
+      "user_lines_removed": 14,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.json": 84,
+        ".cursor/rules/use-bun-instead-of-node-vite-npm-pnpm.mdc": 111,
+        ".gitignore": 24,
+        ".oxlintrc.json": 8,
+        "AGENTS.md": 13,
+        "CLAUDE.md": 13,
+        "README.md": 32,
+        "bun.lock": 867,
+        "components.json": 25,
+        "components/ui/button.tsx": 56,
+        "docs/agents/domain.md": 51,
+        "docs/agents/issue-tracker.md": 22,
+        "docs/agents/triage-labels.md": 15,
+        "index.html": 13,
+        "lib/utils.ts": 6,
+        "package.json": 29,
+        "public/favicon.svg": 1,
+        "public/icons.svg": 24,
+        "src/App.css": 185,
+        "src/App.tsx": 122,
+        "src/assets/react.svg": 1,
+        "src/assets/vite.svg": 1,
+        "src/index.css": 265,
+        "src/main.tsx": 10,
+        "tsconfig.app.json": 26,
+        "tsconfig.json": 19,
+        "tsconfig.node.json": 23,
+        "vite.config.ts": 8
+      },
+      "user_removed_per_file": {
+        "package.json": 14
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 13,
+      "user_lines_removed": 1,
+      "agent_lines_added": 2042,
+      "agent_lines_removed": 14,
+      "user_added_per_file": {
+        "CLAUDE.md": 13
+      },
+      "user_removed_per_file": {
+        "CLAUDE.md": 1
+      }
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 13,
+      "user_lines_removed": 1,
+      "agent_lines_added": 2144,
+      "agent_lines_removed": 14,
+      "user_added_per_file": {
+        "CLAUDE.md": 13
+      },
+      "user_removed_per_file": {
+        "CLAUDE.md": 1
+      }
+    },
+    {
+      "checkpoint_number": 4,
+      "user_lines_added": 13,
+      "user_lines_removed": 1,
+      "agent_lines_added": 2144,
+      "agent_lines_removed": 14,
+      "user_added_per_file": {
+        "CLAUDE.md": 13
+      },
+      "user_removed_per_file": {
+        "CLAUDE.md": 1
+      }
+    },
+    {
+      "checkpoint_number": 5,
+      "user_lines_added": 13,
+      "user_lines_removed": 1,
+      "agent_lines_added": 2144,
+      "agent_lines_removed": 14,
+      "user_added_per_file": {
+        "CLAUDE.md": 13
+      },
+      "user_removed_per_file": {
+        "CLAUDE.md": 1
+      }
+    },
+    {
+      "checkpoint_number": 6,
+      "user_lines_added": 24,
+      "user_lines_removed": 1,
+      "agent_lines_added": 2148,
+      "agent_lines_removed": 14,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5,
+        "AGENTS.md": 1,
+        "CLAUDE.md": 18
+      },
+      "user_removed_per_file": {
+        "CLAUDE.md": 1
+      }
+    }
+  ]
+}
