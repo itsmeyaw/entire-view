@@ -17,4 +17,5 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 - Use shadcn UI and use its MCP for information
 - Use playwright MCP for seeing the UI
 - Use test-driven development skill (/tdd)
+- Use frontend skills for developing frontend
 - Use git worktree
