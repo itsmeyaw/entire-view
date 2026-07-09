@@ -25,9 +25,11 @@
 
 import { useEffect, useState } from "react";
 import {
+  fetchLandingCommit as defaultFetchLandingCommit,
   fetchSessionTranscript as defaultFetchSessionTranscript,
 } from "@/lib/api";
 import type {
+  LandingCommit,
   Session,
   ToolCallTranscriptItem,
   TranscriptItem,
@@ -42,6 +44,8 @@ import {
 } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+// #6 git-as-context: landing-commit diff view.
+import { DiffView } from "./DiffView";
 
 /** How many transcript items to render before requiring an explicit expand. */
 const MAX_VISIBLE_ITEMS = 200;
@@ -61,6 +65,14 @@ export interface SessionDetailProps {
     checkpointId: string,
     index: number,
   ) => Promise<Transcript>;
+  /**
+   * #6 — landing-commit source; defaults to the real `/api/commit/...` client.
+   * Resolves to `undefined` when the checkpoint has no landing commit (the
+   * git-as-context section is then gracefully omitted). Injectable for tests.
+   */
+  fetchLandingCommit?: (
+    checkpointId: string,
+  ) => Promise<LandingCommit | undefined>;
 }
 
 type LoadState =
@@ -73,9 +85,12 @@ export function SessionDetail({
   index,
   session,
   fetchTranscript = defaultFetchSessionTranscript,
+  fetchLandingCommit = defaultFetchLandingCommit,
 }: SessionDetailProps) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [showAll, setShowAll] = useState(false);
+  // #6 git-as-context: the checkpoint's landing commit (trailers + diffs).
+  const [landing, setLanding] = useState<LandingCommit | undefined>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,6 +112,23 @@ export function SessionDetail({
     };
   }, [checkpointId, index, fetchTranscript]);
 
+  // #6: fetch the landing commit in parallel; fail-soft — any error/absence
+  // simply leaves the git-context section out (never blocks the transcript).
+  useEffect(() => {
+    let cancelled = false;
+    setLanding(undefined);
+    fetchLandingCommit(checkpointId)
+      .then((lc) => {
+        if (!cancelled) setLanding(lc);
+      })
+      .catch(() => {
+        if (!cancelled) setLanding(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [checkpointId, fetchLandingCommit]);
+
   // Prefer the freshly-fetched session metadata; fall back to the prop.
   const meta =
     state.status === "ready" ? state.transcript.session : session;
@@ -107,6 +139,8 @@ export function SessionDetail({
       className="flex h-full min-h-0 flex-col"
     >
       <SessionMetadata checkpointId={checkpointId} index={index} session={meta} />
+      {/* #6 landing-commit context: trailers, base→HEAD relation, diffs. */}
+      {landing && <LandingCommitSection landing={landing} />}
       <Separator />
       {state.status === "loading" && (
         <p className="p-4 text-sm text-muted-foreground">Loading transcript…</p>
@@ -242,6 +276,84 @@ function SessionMetadata({
         </details>
       )}
     </header>
+  );
+}
+
+/**
+ * #6 — Landing-commit context: the git side of the entire story. Shows the
+ * landing commit's subject/sha, its `Entire-*` trailers, the base→HEAD relation
+ * (commits ahead), the parsed attribution, and the touched-file diffs (via
+ * {@link DiffView}). Scoped to the landing commit — NOT a general diff browser.
+ */
+function LandingCommitSection({ landing }: { landing: LandingCommit }) {
+  const { trailers } = landing;
+  return (
+    <section
+      data-testid="landing-commit"
+      className="flex flex-col gap-2 border-t border-border p-4"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground">
+          Landing commit
+        </span>
+        <Badge variant="outline" className="font-mono">
+          {landing.shortSha}
+        </Badge>
+        {typeof landing.commitsAhead === "number" && landing.base && (
+          <Badge variant="secondary">
+            {`${landing.commitsAhead} ahead of ${landing.base}`}
+          </Badge>
+        )}
+      </div>
+
+      <p className="text-sm font-medium">{landing.subject}</p>
+
+      <div className="flex flex-wrap gap-1.5">
+        {trailers.checkpoint && (
+          <TrailerBadge label="Checkpoint" value={trailers.checkpoint} />
+        )}
+        {trailers.session && (
+          <TrailerBadge label="Session" value={trailers.session} />
+        )}
+        {trailers.strategy && (
+          <TrailerBadge label="Strategy" value={trailers.strategy} />
+        )}
+        {trailers.agent && (
+          <TrailerBadge label="Agent" value={trailers.agent} />
+        )}
+      </div>
+
+      {landing.attribution && (
+        <div className="text-xs text-muted-foreground">
+          Attribution:{" "}
+          {landing.attribution.agentPercentage !== undefined && (
+            <span className="font-medium text-foreground">
+              {landing.attribution.agentPercentage}% agent
+            </span>
+          )}
+          {landing.attribution.agentLines !== undefined &&
+            landing.attribution.totalLines !== undefined && (
+              <span>
+                {" "}
+                ({landing.attribution.agentLines}/
+                {landing.attribution.totalLines} lines)
+              </span>
+            )}
+        </div>
+      )}
+
+      <DiffView files={landing.files} />
+    </section>
+  );
+}
+
+/** A compact `label: value` trailer chip. */
+function TrailerBadge({ label, value }: { label: string; value: string }) {
+  return (
+    <Badge variant="outline" className="max-w-full gap-1 font-mono">
+      <span className="text-muted-foreground">{label}:</span>
+      <span className="truncate">{value}</span>
+    </Badge>
   );
 }
 

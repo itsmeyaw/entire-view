@@ -190,6 +190,43 @@ describe("Dashboard", () => {
     expect(await findByTestId("session-detail")).toBeDefined();
   });
 
+  test("shows a compact attribution indicator on a lane with attribution (#6)", async () => {
+    const lanes: Lane[] = [
+      {
+        branch: "feature/x",
+        hasEntireData: true,
+        status: "committed",
+        latestCheckpoint: { id: "90bb4c56307d", shortId: "90bb4c56307d" },
+        attribution: {
+          agentPercentage: 73,
+          agentLines: 146,
+          totalLines: 200,
+          humanLines: 54,
+        },
+      },
+    ];
+
+    const { findByTestId } = render(
+      <Dashboard fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))} />,
+    );
+
+    const indicator = await findByTestId("lane-attribution-feature/x");
+    expect(indicator.textContent).toMatch(/73%\s*agent/i);
+  });
+
+  test("omits the attribution indicator when the lane has none (#6)", async () => {
+    const lanes: Lane[] = [
+      { branch: "main", hasEntireData: false, status: "idle" },
+    ];
+
+    const { findByTestId, queryByTestId } = render(
+      <Dashboard fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))} />,
+    );
+
+    await findByTestId("lane-main");
+    expect(queryByTestId("lane-attribution-main")).toBeNull();
+  });
+
   test("marks lanes that are checked out in a worktree", async () => {
     const lanes: Lane[] = [
       {

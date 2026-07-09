@@ -185,6 +185,14 @@ export interface Lane {
   sessions?: Session[];
 
   /**
+   * Agent-vs-human attribution for this lane's LATEST work, parsed from the
+   * landing commit's `Entire-Attribution` trailer (#6). Powers the compact
+   * per-lane attribution indicator. Additive: absent when the lane's latest
+   * checkpoint commit carries no (parseable) attribution trailer.
+   */
+  attribution?: Attribution;
+
+  /**
    * Per-lane soft-degradation flags. Populated when this lane's `entire` data
    * was partially unreadable or in an unrecognized/newer format: the lane
    * still renders, but the problem is surfaced here (and mirrored into the
@@ -429,6 +437,119 @@ export interface Transcript {
   /** Soft-degradation flags collected while parsing the transcript. */
   warnings: string[];
 }
+
+/* ==========================================================================
+ * #6 — Diffs + git-as-context (landing commit for the entire story).
+ *
+ * ADDITIVE BLOCK owned by #6. These types describe the payload of the
+ * landing-commit endpoint (`GET /api/commit/:checkpointId` -> LandingCommit)
+ * consumed by <SessionDetail>/<DiffView>. Purely additive over the contract
+ * above (no existing field changes, no schema-version bump).
+ *
+ * SCOPE: this surfaces git ONLY where it enriches the entire story — the
+ * checkpoint's LANDING COMMIT (the user commit whose `Entire-Checkpoint`
+ * trailer matches), its `Entire-*` trailers, its base->HEAD relation, and its
+ * touched-file diffs. It is deliberately NOT a general commit-graph/DAG browser
+ * or an arbitrary-diff explorer.
+ * ==========================================================================
+ */
+
+/**
+ * The `Entire-*` trailers carried on a landing commit, linking the git commit
+ * back to the entire story. All optional/fail-soft: a commit may carry any
+ * subset. `attribution` is the raw `Entire-Attribution` trailer VALUE (parsed
+ * form lives on {@link LandingCommit.attribution}).
+ */
+export interface LandingCommitTrailers {
+  /** `Entire-Checkpoint` — the checkpoint id this commit landed. */
+  checkpoint?: string;
+  /** `Entire-Session` — the session id. */
+  session?: string;
+  /** `Entire-Strategy` — e.g. "manual-commit", "import". */
+  strategy?: string;
+  /** `Entire-Agent` — the agent that produced the work. */
+  agent?: string;
+  /** Raw `Entire-Attribution` trailer value, e.g. "73% agent (146/200 lines)". */
+  attribution?: string;
+}
+
+/** A single contiguous line in a file diff, classified for special rendering. */
+export type DiffLineKind = "added" | "removed" | "context";
+
+/** One line inside a {@link DiffHunk}, tagged so the UI can color it. */
+export interface DiffLine {
+  kind: DiffLineKind;
+  /** The line content WITHOUT the leading +/-/space marker. */
+  content: string;
+}
+
+/** One `@@ ... @@` hunk of a file diff. */
+export interface DiffHunk {
+  /** The raw `@@ -a,b +c,d @@` header (section heading kept for context). */
+  header: string;
+  /** The classified lines of this hunk, in order. */
+  lines: DiffLine[];
+}
+
+/**
+ * The structured diff of a single file touched by the landing commit. `status`
+ * mirrors git's rename/add/delete/modify classification when derivable.
+ */
+export interface FileDiff {
+  /** Path of the file (new path for renames/adds). */
+  path: string;
+  /** Old path, when the file was renamed. */
+  oldPath?: string;
+  /** Change kind, best-effort from the diff header. */
+  status: "added" | "deleted" | "modified" | "renamed";
+  /** Parsed hunks. Empty for binary files or pure renames with no content change. */
+  hunks: DiffHunk[];
+  /** True when git reported the file as binary (no textual hunks). */
+  binary?: boolean;
+  /** Count of added lines across hunks (convenience for a compact stat). */
+  addedLines: number;
+  /** Count of removed lines across hunks. */
+  removedLines: number;
+}
+
+/**
+ * The landing commit for a checkpoint: the user commit whose `Entire-Checkpoint`
+ * trailer matches, presented AS CONTEXT for the entire story. Returned by the
+ * reader's `readLandingCommit` and by `GET /api/commit/:checkpointId`.
+ *
+ * Fail-soft: undefined from the reader when no matching commit exists; when
+ * present, missing pieces (trailers, base relation) are simply absent.
+ */
+export interface LandingCommit {
+  /** The checkpoint id this landing commit was resolved for. */
+  checkpointId: string;
+  /** Full 40-char commit sha. */
+  sha: string;
+  /** Abbreviated commit sha. */
+  shortSha: string;
+  /** First line of the commit message. */
+  subject: string;
+  /** Full commit message body (including the trailer block). */
+  message: string;
+  /** ISO 8601 committer timestamp, when parseable. */
+  committedAt?: string;
+  /** Author name, when available. */
+  author?: string;
+  /** Parsed `Entire-*` trailers. */
+  trailers: LandingCommitTrailers;
+  /** Attribution parsed from the `Entire-Attribution` trailer, when present. */
+  attribution?: Attribution;
+  /** The base branch the containing branch relates to, when resolved. */
+  base?: string;
+  /** How many commits the branch HEAD is ahead of `base`, when computable. */
+  commitsAhead?: number;
+  /** Per-file diffs, scoped to the files this commit touched. */
+  files: FileDiff[];
+  /** Soft-degradation flags; absent/empty when everything parsed cleanly. */
+  warnings?: string[];
+}
+
+/* === end #6 git-as-context block ========================================= */
 
 /**
  * Factory for the empty-but-valid snapshot. Used by the Reader when a repo has
