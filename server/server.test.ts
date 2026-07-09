@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type EntireViewServer } from "./server";
@@ -228,5 +229,133 @@ describe("GET /api/session/:checkpointId/:index (#5)", () => {
     const transcript = await res.json();
     expect(transcript.items).toEqual([]);
     expect(transcript.warnings.length).toBeGreaterThan(0);
+  });
+});
+
+/* ==========================================================================
+ * #9 — POST /api/open-file (safe convenience: open a touched file in $EDITOR)
+ *
+ * The endpoint only READS the filesystem (stat) and LAUNCHES an editor via an
+ * injectable `spawnEditor` — it never writes git refs, sessions, or
+ * checkpoints. The tests assert the RIGHT command WOULD be spawned (no real
+ * editor launched) and that non-repo / traversal / missing paths are rejected.
+ * ==========================================================================
+ */
+describe("POST /api/open-file (#9)", () => {
+  let repoDir: string;
+  let server: EntireViewServer | undefined;
+  let spawns: string[][];
+
+  beforeAll(async () => {
+    repoDir = await mkdtemp(join(tmpdir(), "entire-view-openfile-api-"));
+    await Bun.spawn(["git", "init", "-q"], { cwd: repoDir }).exited;
+    await Bun.write(join(repoDir, "touched.ts"), "// touched\n");
+  });
+
+  afterEach(() => {
+    server?.stop();
+    server = undefined;
+  });
+
+  afterAll(async () => {
+    await rm(repoDir, { recursive: true, force: true });
+  });
+
+  function startWithSpy(): void {
+    spawns = [];
+    server = createServer({
+      repoDir,
+      port: 0,
+      spawnEditor: (argv) => {
+        spawns.push(argv);
+      },
+      editorEnv: { EDITOR: "myeditor -g" },
+    });
+  }
+
+  test("launches the editor for a valid repo file and returns 200", async () => {
+    startWithSpy();
+
+    const res = await fetch(new URL("/api/open-file", server!.url), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: "touched.ts" }),
+    });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    // The right command WOULD be invoked (no real editor spawned).
+    expect(spawns.length).toBe(1);
+    expect(spawns[0][0]).toBe("myeditor");
+    expect(spawns[0][1]).toBe("-g");
+    // The 3rd arg is the resolved absolute file path (repo root may be
+    // canonicalized through symlinks, e.g. /var -> /private/var on macOS).
+    expect(spawns[0][2]).toMatch(/\/touched\.ts$/);
+    expect(spawns[0][2].startsWith("/")).toBe(true);
+  });
+
+  test("rejects a path traversal escape with 400 and does NOT spawn", async () => {
+    startWithSpy();
+
+    const res = await fetch(new URL("/api/open-file", server!.url), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: "../../../etc/passwd" }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(spawns.length).toBe(0);
+  });
+
+  test("rejects a missing file with 400 and does NOT spawn", async () => {
+    startWithSpy();
+
+    const res = await fetch(new URL("/api/open-file", server!.url), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: "nope.ts" }),
+    });
+
+    expect(res.status).toBe(400);
+    expect(spawns.length).toBe(0);
+  });
+
+  test("rejects a non-POST method with 405", async () => {
+    startWithSpy();
+
+    const res = await fetch(new URL("/api/open-file", server!.url), {
+      method: "GET",
+    });
+
+    expect(res.status).toBe(405);
+    expect(spawns.length).toBe(0);
+  });
+
+  test("does NOT create or write any git/entire state (no refs, sessions, checkpoints)", async () => {
+    startWithSpy();
+
+    // Snapshot the .git tree before, open a file, then compare after.
+    const before = await Bun.spawn(
+      ["git", "-C", repoDir, "rev-parse", "--all"],
+      { stdout: "pipe" },
+    );
+    const beforeRefs = await new Response(before.stdout).text();
+
+    await fetch(new URL("/api/open-file", server!.url), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: "touched.ts" }),
+    });
+
+    const after = await Bun.spawn(
+      ["git", "-C", repoDir, "rev-parse", "--all"],
+      { stdout: "pipe" },
+    );
+    const afterRefs = await new Response(after.stdout).text();
+
+    expect(afterRefs).toBe(beforeRefs);
+    // No live-session dir was created by the open-file action.
+    expect(existsSync(join(repoDir, ".git", "entire-sessions"))).toBe(false);
   });
 });

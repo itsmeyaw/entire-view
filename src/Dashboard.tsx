@@ -202,6 +202,7 @@ function DetailPane({
           checkpointId={selection.checkpointId}
           index={selection.index}
           session={selection.session}
+          branch={selection.branch}
           fetchTranscript={fetchTranscript}
         />
       ) : (

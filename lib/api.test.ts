@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   fetchBranchDetail,
   fetchSessionTranscript,
+  openFileInEditor,
   sessionTranscriptUrl,
 } from "./api";
 import type { BranchDetail } from "@/shared/snapshot";
@@ -94,5 +95,33 @@ describe("fetchSessionTranscript", () => {
     globalThis.fetch = (async () =>
       new Response("nope", { status: 500 })) as typeof fetch;
     expect(fetchSessionTranscript("x", 0)).rejects.toThrow(/failed/i);
+  });
+});
+
+describe("openFileInEditor (#9)", () => {
+  test("POSTs the path as JSON to /api/open-file", async () => {
+    let captured: { url: string; init?: RequestInit } | undefined;
+    globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+      captured = { url: String(input), init };
+      return new Response(JSON.stringify({ ok: true, path: "/abs/CLAUDE.md" }), {
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    await openFileInEditor("CLAUDE.md");
+
+    expect(captured?.url).toBe("/api/open-file");
+    expect(captured?.init?.method).toBe("POST");
+    expect(JSON.parse(String(captured?.init?.body))).toEqual({
+      path: "CLAUDE.md",
+    });
+  });
+
+  test("throws on a non-ok response (e.g. rejected path)", async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: "path is outside the repository" }), {
+        status: 400,
+      })) as typeof fetch;
+    await expect(openFileInEditor("../../etc/passwd")).rejects.toThrow(/400/);
   });
 });

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { SessionDetail } from "./SessionDetail";
 import type { Session, Transcript } from "@/shared/snapshot";
+import { buildResumeCommand } from "@/lib/resume-command";
 
 afterEach(() => {
   cleanup();
@@ -194,6 +195,83 @@ describe("SessionDetail", () => {
     resolve(TRANSCRIPT);
     await waitFor(() => {
       expect(findByText("explore the repo")).toBeDefined();
+    });
+  });
+});
+
+/* ==========================================================================
+ * #9 — safe convenience actions (copy resume command, copy ids, open file).
+ * ========================================================================== */
+describe("SessionDetail — safe conveniences (#9)", () => {
+  function renderWith(
+    overrides: {
+      copyText?: (t: string) => Promise<void>;
+      openFile?: (p: string) => Promise<void>;
+      branch?: string;
+    } = {},
+  ) {
+    const copied: string[] = [];
+    const opened: string[] = [];
+    const utils = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        branch={overrides.branch ?? "main"}
+        fetchTranscript={fixed(TRANSCRIPT)}
+        copyText={
+          overrides.copyText ??
+          ((t: string) => {
+            copied.push(t);
+            return Promise.resolve();
+          })
+        }
+        openFile={
+          overrides.openFile ??
+          ((p: string) => {
+            opened.push(p);
+            return Promise.resolve();
+          })
+        }
+      />,
+    );
+    return { ...utils, copied, opened };
+  }
+
+  test("copy-resume copies the correct `entire session resume` command", async () => {
+    const { findByTestId, copied } = renderWith({ branch: "feature/x" });
+    const btn = await findByTestId("copy-resume");
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(copied).toEqual([buildResumeCommand({ branch: "feature/x" })]);
+    });
+    expect(copied[0]).toBe("entire session resume feature/x");
+  });
+
+  test("copy-session-id copies the FULL session id (never truncated)", async () => {
+    const { findByTestId, copied } = renderWith();
+    const btn = await findByTestId("copy-session-id");
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(copied).toEqual(["b591971e-f20a-4d42-9916-f8de02d0f617"]);
+    });
+  });
+
+  test("copy-checkpoint-id copies the FULL checkpoint id", async () => {
+    const { findByTestId, copied } = renderWith();
+    const btn = await findByTestId("copy-checkpoint-id");
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(copied).toEqual(["90bb4c56307d"]);
+    });
+  });
+
+  test("open-file action calls the client with the touched file path", async () => {
+    const { findByTestId, opened } = renderWith();
+    const btn = await findByTestId("open-file-CLAUDE.md");
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(opened).toEqual(["CLAUDE.md"]);
     });
   });
 });
