@@ -267,9 +267,77 @@ export interface BranchDetail {
   timeline: TimelineEntry[];
   /** Aggregate stats across the branch's checkpoints. */
   stats: BranchStats;
+  /**
+   * The branch's trail (per-branch runner outputs), when present. Populated by
+   * the reader best-effort (#8); absent for branches with no trail data. See
+   * the {@link Trail} type below.
+   */
+  trail?: Trail;
   /** Soft-degradation flags; absent/empty when everything parsed cleanly. */
   warnings?: string[];
 }
+
+/* ===========================================================================
+ * #8 TRAIL (per-branch, PR-like runner outputs in branch detail)
+ * ---------------------------------------------------------------------------
+ * Additive block owned by #8. A "Trail" is a per-branch object carrying runner
+ * outputs (summary, risk assessment, review findings, security notes) — see
+ * the CONTEXT.md "Trail" glossary entry. It is present ONLY when the branch has
+ * trail data; branches without it simply omit `BranchDetail.trail`.
+ *
+ * The reader parses this best-effort and degrades soft on unfamiliar shapes
+ * (returns `undefined`/omits + optional warning, NEVER throws), so a format
+ * drift never breaks the branch-detail panel. Every field is optional so
+ * partial data still yields a valid Trail. Purely additive over the contract
+ * above (no existing field changes, no schema-version bump). Kept in its own
+ * block, distinct from the #4/#5 blocks, to minimize merge conflict.
+ * ======================================================================== */
+
+/**
+ * A single review finding on a trail (one agent-native review comment). All
+ * fields optional so a partial/unfamiliar finding still surfaces what it can.
+ */
+export interface TrailReviewFinding {
+  /** Short headline for the finding, when present. */
+  title?: string;
+  /** The finding body / description. */
+  body?: string;
+  /** Severity label, e.g. "high" | "medium" | "low" (kept as a free string). */
+  severity?: string;
+  /** Model confidence 0–1, when the runner recorded it. */
+  confidence?: number;
+  /** File the finding applies to, when scoped to one. */
+  filePath?: string;
+}
+
+/**
+ * A per-branch, PR-like trail carrying runner outputs. Present only when the
+ * branch has trail data. Designed for fail-soft partial data: everything is
+ * optional, and `raw` preserves the original object so nothing is silently lost
+ * when the reader only recognizes some fields.
+ */
+export interface Trail {
+  /** Trail title, when present. */
+  title?: string;
+  /** Human-readable summary of the trail's work. */
+  summary?: string;
+  /** Trail status, e.g. "open" | "merged" | "closed" (free string). */
+  status?: string;
+  /** Overall risk assessment. A short label (e.g. "low"/"medium"/"high"). */
+  risk?: string;
+  /** Review findings posted to the trail, when present. */
+  reviewFindings?: TrailReviewFinding[];
+  /** Security notes / observations, when present. */
+  securityNotes?: string[];
+  /**
+   * The raw parsed trail object as read from disk, preserved so unfamiliar or
+   * newer fields are never lost even though the structured fields above only
+   * capture what this version recognizes.
+   */
+  raw?: unknown;
+}
+
+/* === end #8 trail block ================================================== */
 
 /** A zeroed {@link TokenUsage}, the identity for token aggregation. */
 export function emptyTokenUsage(): TokenUsage {

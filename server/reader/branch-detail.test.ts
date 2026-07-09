@@ -292,6 +292,50 @@ describe("readBranchDetail — fail-soft", () => {
   });
 });
 
+describe("readBranchDetail — trail (#8)", () => {
+  let repo: string;
+
+  beforeAll(async () => {
+    repo = await mkdtemp(join(tmpdir(), "entire-view-branch-detail-trail-"));
+    await initRepo(repo);
+    await commit(repo, "init");
+    await git(repo, ["checkout", "-q", "-b", "feature/has-trail"]);
+    await commit(repo, "work");
+    await git(repo, ["checkout", "-q", "-b", "feature/no-trail"]);
+    await commit(repo, "other work");
+    await git(repo, ["checkout", "-q", "main"]);
+    // Only feature/has-trail gets a trail file on the checkpoints branch.
+    await writeCheckpointsBranch(repo, {
+      "trails/feature/has-trail.json": JSON.stringify({
+        summary: "This branch's trail summary.",
+        risk: "low",
+        review_findings: [{ body: "LGTM", severity: "low" }],
+        security_notes: ["no secrets"],
+      }),
+    });
+  });
+
+  afterAll(async () => {
+    await rm(repo, { recursive: true, force: true });
+  });
+
+  test("populates detail.trail when the branch has a trail", async () => {
+    const detail = await readBranchDetail(repo, "feature/has-trail");
+    expect(detail.trail).toBeDefined();
+    expect(detail.trail?.summary).toBe("This branch's trail summary.");
+    expect(detail.trail?.risk).toBe("low");
+    expect(detail.trail?.reviewFindings?.length).toBe(1);
+    expect(detail.trail?.securityNotes).toEqual(["no secrets"]);
+  });
+
+  test("omits detail.trail when the branch has no trail data", async () => {
+    const detail = await readBranchDetail(repo, "feature/no-trail");
+    expect(detail.trail).toBeUndefined();
+    // branch detail is otherwise still valid
+    expect(detail.branch).toBe("feature/no-trail");
+  });
+});
+
 describe("readBranchDetail — built-in real fixture (this repo)", () => {
   test("computes correct aggregate stats for main's committed checkpoint", async () => {
     const root = await resolveRepoRoot(import.meta.dir);

@@ -34,6 +34,8 @@ import {
   shortCheckpointId,
 } from "./checkpoint";
 import { resolveDefaultBranch, runGit } from "./discovery";
+// #8: per-branch trail (runner outputs) is read best-effort and attached below.
+import { readTrail } from "./trail";
 
 /** The internal branch holding committed checkpoints. */
 const CHECKPOINTS_BRANCH = "entire/checkpoints/v1";
@@ -259,6 +261,13 @@ export async function readBranchDetail(
     ),
   ].sort((a, b) => entryTime(b) - entryTime(a));
 
+  // #8: attach the branch's trail (runner outputs), best-effort. Absent for
+  // branches with no trail data; a present-but-unparseable trail records a
+  // warning and is omitted. Never throws.
+  const trail = await readTrail(repoRoot, branch, (message) =>
+    warnings.push(message),
+  );
+
   const detail: BranchDetail = {
     branch,
     commitsAhead,
@@ -271,6 +280,7 @@ export async function readBranchDetail(
     },
   };
   if (base !== undefined) detail.base = base;
+  if (trail !== undefined) detail.trail = trail;
   if (warnings.length > 0) detail.warnings = warnings;
 
   return detail;

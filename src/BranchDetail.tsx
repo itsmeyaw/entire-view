@@ -15,7 +15,10 @@
 
 import { useEffect, useState } from "react";
 import { fetchBranchDetail as defaultFetchBranchDetail } from "@/lib/api";
-import type { BranchDetail as BranchDetailData } from "@/shared/snapshot";
+import type {
+  BranchDetail as BranchDetailData,
+  Trail,
+} from "@/shared/snapshot";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -24,6 +27,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
@@ -235,6 +243,8 @@ export function BranchDetail({
           </CardContent>
         </Card>
 
+        {detail.trail && <TrailSection trail={detail.trail} />}
+
         {detail.warnings && detail.warnings.length > 0 && (
           <Card>
             <CardHeader>
@@ -262,6 +272,120 @@ function StatCard({ label, value }: { label: string; value: string }) {
       <CardContent className="flex flex-col gap-0.5">
         <span className="text-xs text-muted-foreground">{label}</span>
         <span className="text-lg font-semibold tabular-nums">{value}</span>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Map a risk label to a Badge variant (generic — no per-runner customization). */
+function riskVariant(
+  risk: string,
+): "default" | "secondary" | "destructive" | "outline" {
+  switch (risk.toLowerCase()) {
+    case "high":
+    case "critical":
+      return "destructive";
+    case "medium":
+    case "moderate":
+      return "default";
+    default:
+      return "secondary";
+  }
+}
+
+/**
+ * Trail section (#8) — renders the branch's per-branch runner outputs (summary,
+ * risk, review findings, security notes) generically. Rendered ONLY when a
+ * trail is present; the parent omits it entirely otherwise (no empty shell).
+ * Review findings live in a Collapsible so a long list stays compact by default.
+ */
+function TrailSection({ trail }: { trail: Trail }) {
+  const findings = trail.reviewFindings ?? [];
+  const notes = trail.securityNotes ?? [];
+
+  return (
+    <Card data-testid="branch-trail">
+      <CardHeader>
+        <div className="flex items-center gap-2">
+          <CardTitle>Trail</CardTitle>
+          {trail.status && (
+            <Badge variant="outline" className="font-mono">
+              {trail.status}
+            </Badge>
+          )}
+          {trail.risk && (
+            <Badge variant={riskVariant(trail.risk)} className="ml-auto">
+              risk: {trail.risk}
+            </Badge>
+          )}
+        </div>
+        {trail.title && <CardDescription>{trail.title}</CardDescription>}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {trail.summary && (
+          <p className="text-sm whitespace-pre-wrap">{trail.summary}</p>
+        )}
+
+        {findings.length > 0 && (
+          <>
+            <Separator />
+            <Collapsible defaultOpen>
+              <CollapsibleTrigger className="text-sm font-medium">
+                Review findings ({findings.length})
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <ul className="mt-2 flex flex-col gap-2">
+                  {findings.map((f, i) => (
+                    <li
+                      key={i}
+                      className="flex flex-col gap-0.5 rounded-md border p-2"
+                    >
+                      <div className="flex items-baseline gap-2">
+                        {f.severity && (
+                          <Badge
+                            variant={riskVariant(f.severity)}
+                            className="shrink-0"
+                          >
+                            {f.severity}
+                          </Badge>
+                        )}
+                        {f.title && (
+                          <span className="text-sm font-medium">{f.title}</span>
+                        )}
+                        {f.filePath && (
+                          <span className="ml-auto font-mono text-xs text-muted-foreground">
+                            {f.filePath}
+                          </span>
+                        )}
+                      </div>
+                      {f.body && (
+                        <p className="text-xs whitespace-pre-wrap text-muted-foreground">
+                          {f.body}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </CollapsibleContent>
+            </Collapsible>
+          </>
+        )}
+
+        {notes.length > 0 && (
+          <>
+            <Separator />
+            <div className="flex flex-col gap-1">
+              <span className="text-sm font-medium">Security notes</span>
+              <ul className="flex list-disc flex-col gap-0.5 pl-5">
+                {notes.map((n, i) => (
+                  <li key={i} className="text-xs text-muted-foreground">
+                    {n}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </>
+        )}
       </CardContent>
     </Card>
   );
