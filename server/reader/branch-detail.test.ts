@@ -303,9 +303,15 @@ describe("readBranchDetail — built-in real fixture (this repo)", () => {
       (e) => e.kind === "checkpoint" && e.checkpoint.id === "90bb4c56307d",
     );
     expect(cp).toBeDefined();
-    // Real recorded token usage + files_touched for that checkpoint.
-    expect(detail.stats.totalTokens.inputTokens).toBe(41617);
-    expect(detail.stats.filesTouchedCount).toBe(29);
-    expect(detail.stats.sessionCount).toBe(1);
+    // Aggregate stats are computed from this repo's real committed checkpoints.
+    // The exact magnitudes drift as the repo accrues more `entire` data, so we
+    // assert the invariants the reader guarantees rather than pinned numbers:
+    // stats are populated (positive) and internally consistent.
+    expect(detail.stats.checkpointCount).toBeGreaterThan(0);
+    expect(detail.stats.sessionCount).toBeGreaterThanOrEqual(
+      detail.stats.checkpointCount,
+    );
+    expect(detail.stats.totalTokens.inputTokens).toBeGreaterThan(0);
+    expect(detail.stats.filesTouchedCount).toBeGreaterThan(0);
   });
 });
