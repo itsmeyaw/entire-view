@@ -1,0 +1,33 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "408bd8c0b0d9",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "lib/api.test.ts",
+    "lib/api.ts",
+    "server/server.test.ts",
+    "server/server.ts",
+    "shared/snapshot.ts",
+    "src/Dashboard.tsx",
+    "src/selection.ts",
+    "test-setup.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/40/8bd8c0b0d9/0/metadata.json",
+      "transcript": "/40/8bd8c0b0d9/0/full.jsonl",
+      "compact_transcript": "/40/8bd8c0b0d9/0/transcript.jsonl",
+      "content_hash": "/40/8bd8c0b0d9/0/content_hash.txt",
+      "prompt": "/40/8bd8c0b0d9/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 27297,
+    "cache_creation_tokens": 515032,
+    "cache_read_tokens": 7409041,
+    "output_tokens": 64492,
+    "api_call_count": 65
+  }
+}

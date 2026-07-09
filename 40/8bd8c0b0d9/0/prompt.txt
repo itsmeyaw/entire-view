@@ -1,0 +1,190 @@
+Fan out subagents to implement the issues 2 - 9 using test-driven development.
+
+---
+
+It seems that you are not using shadcn in the implementation
+
+---
+
+I think the @src/Dashboard.tsx also uses normal tailwind and not shadcn
+
+---
+
+<task-notification>
+<task-id>a9aa663efdee14c16</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-itsmeyaw-projects-entire-view/79b184cc-9d65-40a2-82c4-76d96abf184c/tasks/a9aa663efdee14c16.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement issue #5 sessions transcript" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All done. Here's my summary for the coordinator.
+
+## Summary — Issue #5 (session list + chat-style transcript)
+
+Implemented with strict TDD (red→green throughout; heaviest coverage on the transcript/format-parsing boundary). Committed in the worktree as `2f591b5` on branch `worktree-agent-a9aa663efdee14c16`. Not pushed, no PR.
+
+### (1) Files created / changed
+**Created:**
+- `server/reader/transcript.ts` + `server/reader/transcript.test.ts` (16 tests)
+- `server/reader/sessions.ts` + `server/reader/sessions.test.ts` (12 tests)
+- `src/SessionDetail.tsx` + `src/SessionDetail.test.tsx` (8 tests)
+- `lib/api.test.ts` (4 tests)
+- `components/ui/{collapsible,card,badge,scroll-area,separator}.tsx` (shadcn add)
+
+**Changed:**
+- `shared/snapshot.ts` — additive #5 type block + `sessions?` on `Lane` + `subagentTokens?` on `TokenUsage`
+- `server/reader/index.ts` — `readSnapshot` now enriches lanes with sessions
+- `server/server.ts` — session endpoint
+- `lib/api.ts` — session client
+- `src/Dashboard.tsx` — lane expansion + session list + local session selection rendering `&lt;SessionDetail&gt;`
+- `server/reader/reader.test.ts`, `server/server.test.ts`, `src/Dashboard.test.tsx` — new tests
+- `test-setup.ts` — `Element.prototype.getAnimations` stub (happy-dom lacks it; base-ui ScrollArea calls it and otherwise dirties test output)
+- `components/ui/scroll-area.tsx` — removed unused `React` import (would have failed `tsc`)
+
+### (2) Final types added to `shared/snapshot.ts` (verbatim)
+`TokenUsage` gained:
+```ts
+  /** ...subagent (task) token usage... */
+  subagentTokens?: TokenUsage;
+```
+`Lane` gained (before `warnings?`):
+```ts
+  sessions?: Session[];
+```
+Plus the additive #5 block:
+```ts
+export interface Attribution {
+  agentLines?: number;
+  humanLines?: number;
+  agentPercentage?: number;
+  totalLines?: number;
+}
+
+export interface Session {
+  checkpointId: string;
+  index: number;
+  sessionId?: string;
+  agent?: string;
+  model?: string;
+  strategy?: string;
+  createdAt?: string;
+  tokenUsage?: TokenUsage;
+  filesTouched?: string[];
+  attribution?: Attribution;
+  warnings?: string[];
+}
+
+export type TranscriptItemKind = "user" | "assistant" | "tool-call" | "unknown";
+
+export interface UserTranscriptItem { kind: "user"; text: string; ts?: string; }
+export interface AssistantTranscriptItem { kind: "assistant"; text: string; ts?: string; }
+export interface ToolCallTranscriptItem {
+  kind: "tool-call";
+  name: string;
+  toolUseId?: string;
+  summary?: string;
+  argsJson?: string;
+  resultJson?: string;
+  ts?: string;
+}
+export interface UnknownTranscriptItem { kind: "unknown"; raw: string; }
+
+export type TranscriptItem =
+  | UserTranscriptItem | AssistantTranscriptItem
+  | ToolCallTranscriptItem | UnknownTranscriptItem;
+
+export interface Transcript {
+  session: Session;
+  items: TranscriptItem[];
+  warnings: string[];
+}
+```
+`SNAPSHOT_SCHEMA_VERSION` NOT bumped (additive only).
+
+### (3) Reader + API signatures / addressing
+- **Addressing scheme:** a session is `(checkpointId, index)` — the numbered shard `&lt;id[:2]&gt;/&lt;id[2:]&gt;/&lt;index&gt;/` on `entire/checkpoints/v1`.
+- `parseTranscript(content, { compactStart? }): { items, warnings }` — handles both compact `transcript.jsonl` and raw `full.jsonl` shapes; skips control lines; splits `tool_use` blocks into tool-call items; unknown lines → `unknown` items + warnings; clamps offset.
+- `reassembleChunks(chunks): string` — orders `full.jsonl`, `.001`, `.002`… by numeric suffix.
+- `parseSessionMetadata(raw, shardId, index): Session | undefined`
+- `readSessions(repoRoot, checkpointId): Promise&lt;{ sessions, warnings }&gt;`
+- `readSessionTranscript(repoRoot, checkpointId, index): Promise&lt;Transcript&gt;` — prefers compact transcript (honoring `compact_transcript_start`), falls back to reassembled `full.jsonl` chunks; fail-soft.
+- `enrichLanesWithSessions(repoRoot, lanes): Promise&lt;string[]&gt;` — mutates lanes, called from `readSnapshot`.
+- **Endpoint:** `GET /api/session/:checkpointId/:index` → `Transcript`. 400 on non-numeric index; 200 with empty items + warnings for unknown checkpoint (reader is fail-soft).
+
+### (4) `&lt;SessionDetail&gt;` structure &amp; #4 integration
+Self-contained: props `{ checkpointId, index, session?, fetchTranscript? }`. It fetches its own transcript via the injected/default client, renders chat-style items, full metadata (token breakdown incl. subagent, files, attribution, full IDs, timestamps, agent/strategy), and tool-call rows as shadcn `Collapsible` (collapsed = name+summary; expanded = args+result). Long transcripts render inside `ScrollArea` and are capped at `MAX_VISIBLE_ITEMS = 200` with a "Show all N items" control.
+**Drop-in for #4:** render `&lt;SessionDetail checkpointId=… index=… session?=… /&gt;` inside #4's `data-testid="session-detail-slot"` for the `session` case. Resolve #4's `Selection.sessionId` → `(checkpointId, index)` via the lane's `sessions` array.
+
+### (5) Lane-expansion UI
+`LaneCard` wraps content in shadcn `Collapsible`. When `lane.sessions` is non-empty, a `data-testid="lane-expand-&lt;branch&gt;"` toggle reveals the sessions as distinct `data-testid="session-&lt;checkpointId&gt;-&lt;index&gt;"` buttons (concurrent sessions distinct by full session id). Selecting one sets local `SessionSelection` and renders `&lt;SessionDetail&gt;` in the detail pane. The branch-title button (`lane-&lt;branch&gt;`, aria "branch …") is left untouched as #4's branch-selection seam.
+
+### (6) New `lib/api.ts` exports
+- `sessionTranscriptUrl(checkpointId, index): string`
+- `fetchSessionTranscript(checkpointId, index): Promise&lt;Transcript&gt;`
+
+### (7) Test / build / lint output
+- `bun test`: **92 pass, 0 fail**, 235 expect() calls, 11 files. Pristine output.
+- `bun run build`: clean (`tsc -b &amp;&amp; vite build` succeed).
+- `bun run lint`: exit 0. Warnings only in `components/ui/button.tsx` (pre-existing, allowed) and `components/ui/badge.tsx` (same `only-export-components` category, shadcn-generated).
+
+### (8) Coordinator notes — likely merge points with #4
+- **`src/Dashboard.tsx`** — the real reconciliation. I added local `SessionSelection` state + a `fetchTranscript?` prop + main-pane rendering of `&lt;SessionDetail&gt;`, and lane expansion in `LaneCard`. #4's top-level `Selection` refactor + `session-detail-slot` should replace my local selection state; the `&lt;SessionDetail&gt;` render + lane-expand/session-list UI move over largely mechanically (all clearly commented with `NOTE FOR THE COORDINATOR / #4`). Expect a real merge here.
+- **`shared/snapshot.ts`** — my additive block is clearly delimited (`#5 — Sessions…` comment). #4's `BranchDetail` block should sit separately; both additive, no version bump.
+- **`lib/api.ts`, `server/server.ts`** — purely additive (session client/endpoint); #4 adds branch-detail ones. The session route regex is scoped (`^/api/session/…`) so it won't collide.
+- **`test-setup.ts`** — I added a `getAnimations` stub needed by any shadcn ScrollArea-based component; keep it if #4 also uses ScrollArea.
+- `components/ui/card.tsx` was installed but ended up unused by #5 (I used native structure); harmless standard primitive, safe to keep or #4 may use it.</result>
+<usage><subagent_tokens>188867</subagent_tokens><tool_uses>110</tool_uses><duration_ms>1127624</duration_ms></usage>
+<worktree><worktreePath>/Users/itsmeyaw/projects/entire-view/.claude/worktrees/agent-a9aa663efdee14c16</worktreePath><worktreeBranch>worktree-agent-a9aa663efdee14c16</worktreeBranch></worktree>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a531b5ad45fd0c045</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-itsmeyaw-projects-entire-view/79b184cc-9d65-40a2-82c4-76d96abf184c/tasks/a531b5ad45fd0c045.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement issue #4 branch detail" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Retrofit committed. Done.
+
+## Retrofit summary
+
+I retrofitted the #4 frontend (`BranchDetail.tsx` and the full `Dashboard.tsx` shell) from hand-rolled Tailwind onto shadcn UI components, using the shadcn MCP to discover components and `bunx shadcn@latest add` to install them.
+
+### shadcn components added (into `components/ui/`)
+Via `bunx shadcn@latest add @shadcn/...`: **card, badge, separator, scroll-area, table, empty, spinner, item, alert** (9 files). The project's `base-mira` style pulls these from base-ui primitives.
+
+### BranchDetail.tsx
+- Aggregate stats → `Card` (size="sm") tiles
+- Commits-ahead → `Table` (TableHeader/Body/Row/Cell) with `Badge` for checkpoint ids
+- Timeline → `ScrollArea` + `Separator` between rows, `Badge` for checkpoint/commit kind
+- Loading → `Spinner`; the whole panel wrapped in `ScrollArea`
+- Kept `data-testid="branch-detail"`, `data-kind`, and all text content intact
+
+### Dashboard.tsx (full shell)
+- **LaneCard** → shadcn `Button variant="ghost"`, `Badge` for the `+N` commits-ahead, worktree `SquareStackIcon`. All seams preserved: `data-testid={lane-&lt;branch&gt;}`, `role` (button), `aria-label="branch ..."`, `data-worktree`, `data-status`
+- **Header** → `Separator` instead of border divs
+- **MasterPane / aside** → `ScrollArea`, always visible next to the detail pane
+- **EmptyState + no-selection** → `Empty` / `EmptyHeader` / `EmptyMedia` / `EmptyTitle` / `EmptyDescription`
+- **Loading** → `Spinner`; **error** → `Alert variant="destructive"`
+- **`session-detail-slot`** seam kept intact for #5
+
+### Two small supporting fixes
+- Removed the unused `React` import from the generated `components/ui/scroll-area.tsx` (it broke `tsc -b` under the project's strict config).
+- Added a no-op `Element.prototype.getAnimations` stub to the shared `test-setup.ts` — happy-dom lacks the Web Animations API that base-ui's ScrollArea probes in a deferred timeout, which was emitting noisy post-test errors. Guarded so it never clobbers a real implementation. (This file is shared with #5; the change is additive and benign.)
+
+### Verification (all green)
+- `bun test`: **60 pass, 0 fail** (147 assertions, 9 files) — no test selectors changed; all seams preserved
+- `bun run build`: clean (`tsc -b &amp;&amp; vite build`, 1863 modules)
+- `bun run lint`: **exit 0** — two warnings, both the identical benign generated-shadcn `*Variants` cva-export pattern (`button.tsx` was the pre-existing allowed one; `badge.tsx` is the same category, also a vendored generated file)
+
+Committed as `c3df9bc` in the worktree (references #4, no Co-Authored-By, not pushed).
+
+### Note for the coordinator on merge with #5
+- `test-setup.ts` now has the `getAnimations` stub appended after the fetch restore — if #5 also touched this file, that's the one reconcile point (additive, keep both).
+- `item.tsx` was installed but ended up unused by #4 (I used Table for commits); it's a natural fit for #5's session list, so I left it available. It has zero build/lint impact.
+- All other new files are in `components/ui/` (generated, additive) and won't conflict.</result>
+<usage><subagent_tokens>157780</subagent_tokens><tool_uses>110</tool_uses><duration_ms>386995</duration_ms></usage>
+<worktree><worktreePath>/Users/itsmeyaw/projects/entire-view/.claude/worktrees/agent-a531b5ad45fd0c045</worktreePath><worktreeBranch>worktree-agent-a531b5ad45fd0c045</worktreeBranch></worktree>
+</task-notification>
