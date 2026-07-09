@@ -178,6 +178,97 @@ export interface Lane {
   warnings?: string[];
 }
 
+/* ===========================================================================
+ * #4 BRANCH DETAIL (master–detail branch panel)
+ * ---------------------------------------------------------------------------
+ * Additive block owned by #4. These types describe the payload of the
+ * branch-detail endpoint (`GET /api/branch/:branch`) and are consumed by the
+ * `<BranchDetail>` panel. They are purely additive over the contract above
+ * (no existing field changes, no schema-version bump). #5 adds `Session`/
+ * transcript types in its own clearly-separated block; keep these two blocks
+ * from overlapping.
+ * ======================================================================== */
+
+/**
+ * A commit on the selected branch that is ahead of its base, with the message
+ * and (when present) the `Entire-Checkpoint` trailer linking it to a
+ * checkpoint. Used to satisfy "commits-ahead-of-base with their messages".
+ */
+export interface CommitAhead {
+  /** Abbreviated commit hash (git default short sha). */
+  shortSha: string;
+  /** Full 40-char commit hash. */
+  sha: string;
+  /** First line of the commit message. */
+  subject: string;
+  /** ISO 8601 committer timestamp, if parseable. */
+  committedAt?: string;
+  /** Author name, if available. */
+  author?: string;
+  /**
+   * The checkpoint id from this commit's `Entire-Checkpoint` trailer, if it
+   * carries a well-formed one. Links the commit to its checkpoint.
+   */
+  checkpointId?: string;
+}
+
+/**
+ * A single entry in a branch's timeline: either a checkpoint (from
+ * `entire/checkpoints/v1`) or a commit ahead of the base. Both carry the
+ * timestamp used to order the timeline newest-first.
+ */
+export type TimelineEntry =
+  | { kind: "checkpoint"; checkpoint: CheckpointSummary }
+  | { kind: "commit"; commit: CommitAhead };
+
+/**
+ * Aggregate statistics for a branch, summed across its checkpoints.
+ *   - `totalTokens`: element-wise sum of every checkpoint's `token_usage`.
+ *   - `filesTouchedCount`: count of DISTINCT files touched across checkpoints.
+ *   - `sessionCount`: number of sessions across the branch's checkpoints.
+ *   - `checkpointCount`: number of checkpoints associated with the branch.
+ */
+export interface BranchStats {
+  totalTokens: TokenUsage;
+  filesTouchedCount: number;
+  sessionCount: number;
+  checkpointCount: number;
+}
+
+/**
+ * The full detail for a selected branch (the master–detail "detail" payload).
+ * Returned by the Reader's `readBranchDetail` and by `GET /api/branch/:branch`.
+ * Fail-soft: a branch whose checkpoint metadata is malformed still yields a
+ * valid `BranchDetail` (partial data + `warnings`), never an error.
+ */
+export interface BranchDetail {
+  /** The branch this detail describes. */
+  branch: string;
+  /** Base branch used to compute commits-ahead, if one was resolved. */
+  base?: string;
+  /** Commits on `branch` ahead of `base`, newest first, with messages. */
+  commitsAhead: CommitAhead[];
+  /** Interleaved checkpoints + commits for this branch, newest first. */
+  timeline: TimelineEntry[];
+  /** Aggregate stats across the branch's checkpoints. */
+  stats: BranchStats;
+  /** Soft-degradation flags; absent/empty when everything parsed cleanly. */
+  warnings?: string[];
+}
+
+/** A zeroed {@link TokenUsage}, the identity for token aggregation. */
+export function emptyTokenUsage(): TokenUsage {
+  return {
+    inputTokens: 0,
+    cacheCreationTokens: 0,
+    cacheReadTokens: 0,
+    outputTokens: 0,
+    apiCallCount: 0,
+  };
+}
+
+/* === end #4 branch detail block ========================================== */
+
 /**
  * Factory for the empty-but-valid snapshot. Used by the Reader when a repo has
  * no `entire` data, and as the canonical "empty state" shape for tests and the

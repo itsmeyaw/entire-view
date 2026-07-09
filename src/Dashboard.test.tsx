@@ -5,10 +5,11 @@
 import "../test-setup";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { Dashboard } from "./Dashboard";
 import {
   emptySnapshot,
+  type BranchDetail,
   type DomainSnapshot,
   type Lane,
 } from "@/shared/snapshot";
@@ -20,6 +21,29 @@ afterEach(() => {
 /** A fetcher that resolves to a fixed snapshot, avoiding real network I/O. */
 function fixedSnapshot(snapshot: DomainSnapshot): () => Promise<DomainSnapshot> {
   return () => Promise.resolve(snapshot);
+}
+
+/** A fixed BranchDetail for a branch, with sensible defaults. */
+function makeBranchDetail(overrides: Partial<BranchDetail> = {}): BranchDetail {
+  return {
+    branch: "feature/x",
+    base: "main",
+    commitsAhead: [],
+    timeline: [],
+    stats: {
+      totalTokens: {
+        inputTokens: 0,
+        cacheCreationTokens: 0,
+        cacheReadTokens: 0,
+        outputTokens: 0,
+        apiCallCount: 0,
+      },
+      filesTouchedCount: 0,
+      sessionCount: 0,
+      checkpointCount: 0,
+    },
+    ...overrides,
+  };
 }
 
 describe("Dashboard", () => {
@@ -114,5 +138,115 @@ describe("Dashboard", () => {
 
     const card = await findByTestId("lane-feature/wt");
     expect(card.getAttribute("data-worktree")).toBe("true");
+  });
+});
+
+describe("Dashboard master–detail selection", () => {
+  const lanes: Lane[] = [
+    {
+      branch: "feature/x",
+      hasEntireData: true,
+      status: "committed",
+      commitsAhead: 2,
+      base: "main",
+      latestCheckpoint: { id: "4c79817c4e8d", shortId: "4c79817c4e8d" },
+    },
+    { branch: "main", hasEntireData: false, status: "idle" },
+  ];
+
+  function snapshotWithLanes(ls: Lane[]): DomainSnapshot {
+    return { ...emptySnapshot("/repo"), lanes: ls };
+  }
+
+  test("shows a placeholder in the detail pane before any selection", async () => {
+    const { findByText } = render(
+      <Dashboard
+        fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))}
+        fetchBranchDetail={() => Promise.resolve(makeBranchDetail())}
+      />,
+    );
+    expect(await findByText(/select a branch or session/i)).toBeDefined();
+  });
+
+  test("selecting a lane swaps in the branch detail panel while the lane list remains", async () => {
+    const detail = makeBranchDetail({
+      branch: "feature/x",
+      base: "main",
+      commitsAhead: [
+        {
+          sha: "1".repeat(40),
+          shortSha: "1111111",
+          subject: "add the thing",
+          committedAt: "2026-07-09T10:00:00.000Z",
+          checkpointId: "4c79817c4e8d",
+        },
+      ],
+      timeline: [
+        {
+          kind: "commit",
+          commit: {
+            sha: "1".repeat(40),
+            shortSha: "1111111",
+            subject: "add the thing",
+            committedAt: "2026-07-09T10:00:00.000Z",
+          },
+        },
+      ],
+      stats: {
+        totalTokens: {
+          inputTokens: 1234,
+          cacheCreationTokens: 0,
+          cacheReadTokens: 0,
+          outputTokens: 56,
+          apiCallCount: 3,
+        },
+        filesTouchedCount: 7,
+        sessionCount: 2,
+        checkpointCount: 1,
+      },
+    });
+
+    const { findByTestId, getByTestId, findAllByText, getByLabelText } = render(
+      <Dashboard
+        fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))}
+        fetchBranchDetail={() => Promise.resolve(detail)}
+      />,
+    );
+
+    // Click the lane in the master list.
+    const laneCard = await findByTestId("lane-feature/x");
+    fireEvent.click(laneCard);
+
+    // The detail panel swaps in and shows branch-detail data.
+    const panel = await findByTestId("branch-detail");
+    expect(panel).toBeDefined();
+    // commits-ahead message (appears in commits-ahead + timeline sections)
+    expect((await findAllByText(/add the thing/)).length).toBeGreaterThan(0);
+    // aggregate stats surfaced (files touched, session count, total tokens)
+    expect(getByTestId("branch-detail").textContent).toContain("7");
+    expect(getByTestId("branch-detail").textContent).toContain("2");
+
+    // The master lane list is STILL visible alongside the detail.
+    expect(getByLabelText("Branch lanes")).toBeDefined();
+    expect(getByTestId("lane-main")).toBeDefined();
+  });
+
+  test("renders the session-detail slot for a session selection (placeholder for #5)", async () => {
+    // Drive selection through the exposed onSelect by clicking a lane first,
+    // then assert the branch branch renders; the session slot is exercised via
+    // the initialSelection prop so #5 can drop its component into the slot.
+    const { findByTestId } = render(
+      <Dashboard
+        fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))}
+        fetchBranchDetail={() => Promise.resolve(makeBranchDetail())}
+        initialSelection={{
+          kind: "session",
+          branch: "feature/x",
+          sessionId: "s-1",
+        }}
+      />,
+    );
+
+    expect(await findByTestId("session-detail-slot")).toBeDefined();
   });
 });

@@ -18,6 +18,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Server } from "bun";
 import { readSnapshot } from "@/server/reader";
+import { readBranchDetail } from "@/server/reader/branch-detail";
 
 /** Options for {@link createServer}. */
 export interface CreateServerOptions {
@@ -90,6 +91,21 @@ export function createServer(options: CreateServerOptions): EntireViewServer {
       if (pathname === "/api/snapshot") {
         const snapshot = await readSnapshot(repoDir);
         return jsonResponse(snapshot);
+      }
+
+      // #4 branch detail: `GET /api/branch/:branch`. The branch segment is
+      // URL-encoded (branches contain slashes), so decode the raw pathname
+      // remainder rather than URL's already-split segments. Fail-soft: the
+      // reader never throws for entire-format problems, so a successful repo
+      // read always yields a valid BranchDetail.
+      if (pathname.startsWith("/api/branch/")) {
+        const encoded = pathname.slice("/api/branch/".length);
+        const branch = decodeURIComponent(encoded);
+        if (branch.length === 0) {
+          return jsonResponse({ error: "missing branch" }, 400);
+        }
+        const detail = await readBranchDetail(repoDir, branch);
+        return jsonResponse(detail);
       }
 
       // Reserved API namespace — anything else under /api is a real 404.

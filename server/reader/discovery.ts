@@ -40,7 +40,7 @@ const CHECKPOINT_TRAILER_RE = /^Entire-Checkpoint:\s*(\S+)\s*$/im;
 const SESSION_TRAILER_RE = /^Entire-Session:\s*\S+\s*$/im;
 
 /** Result of a fail-soft git invocation. */
-interface GitResult {
+export interface GitResult {
   ok: boolean;
   stdout: string;
 }
@@ -54,8 +54,14 @@ export interface DiscoverLanesResult {
 /**
  * Run a read-only git command in `repoRoot`. Never throws: a non-zero exit or
  * spawn failure resolves to `{ ok: false }` so callers can degrade soft.
+ *
+ * Exported so other Seam-1 modules (e.g. `branch-detail.ts`) share the same
+ * fail-soft git shell-out rather than duplicating it.
  */
-async function runGit(repoRoot: string, args: string[]): Promise<GitResult> {
+export async function runGit(
+  repoRoot: string,
+  args: string[],
+): Promise<GitResult> {
   try {
     const proc = Bun.spawn(["git", ...args], {
       cwd: repoRoot,
@@ -113,8 +119,11 @@ async function listWorktreeBranches(
 /**
  * Resolve the repo's default branch (the base for commits-ahead): the target
  * of `origin/HEAD` if set, else `main`, else `master`, else undefined.
+ *
+ * Exported so `branch-detail.ts` resolves the base the same way lane discovery
+ * does, keeping the two views consistent.
  */
-async function resolveDefaultBranch(
+export async function resolveDefaultBranch(
   repoRoot: string,
 ): Promise<string | undefined> {
   const originHead = await runGit(repoRoot, [

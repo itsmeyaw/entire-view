@@ -90,3 +90,80 @@ describe("createServer", () => {
     expect(res.headers.get("content-type")).toContain("application/json");
   });
 });
+
+/** Run a git command in `cwd`, optionally piping `input` to stdin. */
+async function git(
+  cwd: string,
+  args: string[],
+  input?: string,
+): Promise<string> {
+  const proc = Bun.spawn(["git", ...args], {
+    cwd,
+    stdin: input === undefined ? undefined : "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (input !== undefined && proc.stdin) {
+    proc.stdin.write(input);
+    await proc.stdin.end();
+  }
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  if (code !== 0) {
+    throw new Error(`git ${args.join(" ")} failed (${code}): ${stderr}`);
+  }
+  return stdout;
+}
+
+describe("GET /api/branch/:branch", () => {
+  let repoDir: string;
+  let server: EntireViewServer | undefined;
+
+  beforeAll(async () => {
+    repoDir = await mkdtemp(join(tmpdir(), "entire-view-branch-api-"));
+    await git(repoDir, ["init", "-q", "-b", "main"]);
+    await git(repoDir, ["config", "user.email", "t@example.com"]);
+    await git(repoDir, ["config", "user.name", "Test"]);
+    await git(repoDir, ["config", "commit.gpgsign", "false"]);
+    await git(repoDir, ["commit", "--allow-empty", "-q", "-m", "init"]);
+    // A branch with a slash in its name to exercise URL-encoding.
+    await git(repoDir, ["checkout", "-q", "-b", "feature/api-branch"]);
+    await git(repoDir, ["commit", "--allow-empty", "-q", "-m", "work"]);
+    await git(repoDir, ["checkout", "-q", "main"]);
+  });
+
+  afterEach(() => {
+    server?.stop();
+    server = undefined;
+  });
+
+  afterAll(async () => {
+    await rm(repoDir, { recursive: true, force: true });
+  });
+
+  test("returns branch detail JSON for a selected branch (slash URL-encoded)", async () => {
+    server = createServer({ repoDir, port: 0 });
+
+    const res = await fetch(
+      new URL(
+        `/api/branch/${encodeURIComponent("feature/api-branch")}`,
+        server.url,
+      ),
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    const detail = await res.json();
+    expect(detail.branch).toBe("feature/api-branch");
+    expect(detail.base).toBe("main");
+    expect(Array.isArray(detail.commitsAhead)).toBe(true);
+    expect(detail.commitsAhead.length).toBe(1);
+    expect(detail.commitsAhead[0].subject).toBe("work");
+    expect(Array.isArray(detail.timeline)).toBe(true);
+    expect(detail.stats.checkpointCount).toBe(0);
+    expect(detail.stats.sessionCount).toBe(0);
+  });
+});
