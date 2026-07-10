@@ -1,0 +1,5 @@
+Test the UI thoroughly using playwright mcp (with interaction), find issues that do not conform the specs, and then fix them. Use subagent for fixing.
+
+---
+
+What are the differences between the top and collapsible sessions here? [Image #1]

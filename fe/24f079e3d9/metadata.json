@@ -1,0 +1,27 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "fe24f079e3d9",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "src/BranchDetail.tsx",
+    "src/SessionDetail.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/fe/24f079e3d9/0/metadata.json",
+      "transcript": "/fe/24f079e3d9/0/full.jsonl",
+      "compact_transcript": "/fe/24f079e3d9/0/transcript.jsonl",
+      "content_hash": "/fe/24f079e3d9/0/content_hash.txt",
+      "prompt": "/fe/24f079e3d9/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 45332,
+    "cache_creation_tokens": 361081,
+    "cache_read_tokens": 8613523,
+    "output_tokens": 44394,
+    "api_call_count": 98
+  }
+}
