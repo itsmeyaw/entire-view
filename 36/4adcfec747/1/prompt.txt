@@ -1,0 +1,1 @@
+For some reason there is a stale branch in the menu when I run bun run start

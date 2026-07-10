@@ -1,0 +1,117 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "364adcfec747",
+  "session_id": "acb1f128-50c3-47de-be07-b3ed7612ed5c",
+  "strategy": "manual-commit",
+  "created_at": "2026-07-10T07:47:07.481194Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "server/reader/live-sessions.test.ts",
+    "server/reader/live-sessions.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "",
+  "turn_id": "89638f801566",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 19546,
+    "cache_creation_tokens": 77894,
+    "cache_read_tokens": 1533083,
+    "output_tokens": 13366,
+    "api_call_count": 27
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_bdrk_017FAjCBXB5Mq7rNmsD7A3Fu",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:systematic-debugging"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "89638f801566",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 20,
+        "end": 21,
+        "entry_ids": [
+          "818b3d02-4049-4282-bf81-926b30a44bb5"
+        ],
+        "tool_use_id": "toolu_bdrk_017FAjCBXB5Mq7rNmsD7A3Fu"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_bdrk_017FAjCBXB5Mq7rNmsD7A3Fu"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:systematic-debugging",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_bdrk_014Z9JmsCj1vJrohPfTrBygv",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:test-driven-development"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "89638f801566",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 149,
+        "end": 150,
+        "entry_ids": [
+          "1b1467d8-822e-4770-a877-7fb96a7f9515"
+        ],
+        "tool_use_id": "toolu_bdrk_014Z9JmsCj1vJrohPfTrBygv"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_bdrk_014Z9JmsCj1vJrohPfTrBygv"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:test-driven-development",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 1
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-07-10T07:47:07.457552Z",
+    "agent_lines": 33,
+    "agent_removed": 0,
+    "human_added": 0,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 33,
+    "total_lines_changed": 33,
+    "agent_percentage": 100,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 5,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5
+      }
+    }
+  ]
+}
