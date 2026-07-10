@@ -1,0 +1,5 @@
+There is no clear information about the chats inside the page that separate commit information with the chats. Make it clear that a section is the start of chats. [Image #2]
+
+---
+
+Did you merge it?
