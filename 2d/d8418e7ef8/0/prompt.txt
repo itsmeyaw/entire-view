@@ -3,3 +3,7 @@ There is no clear information about the chats inside the page that separate comm
 ---
 
 Did you merge it?
+
+---
+
+Yes
