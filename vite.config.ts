@@ -11,4 +11,12 @@ export default defineConfig({
       '@': fileURLToPath(new URL('.', import.meta.url)),
     },
   },
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:4517',
+        changeOrigin: true,
+      },
+    },
+  },
 })

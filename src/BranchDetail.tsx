@@ -14,6 +14,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { GitBranchIcon } from "lucide-react";
 import { fetchBranchDetail as defaultFetchBranchDetail } from "@/lib/api";
 import type {
   BranchDetail as BranchDetailData,
@@ -116,13 +117,20 @@ export function BranchDetail({
 
   return (
     <ScrollArea data-testid="branch-detail" className="h-full w-full">
-      <div className="flex flex-col gap-6 p-6">
-        <header className="flex flex-col gap-1">
-          <h2 className="text-base font-semibold">{detail.branch}</h2>
+      <div className="mx-auto flex max-w-4xl flex-col gap-6 p-6">
+        <header className="flex flex-col gap-2 border-b border-border/50 pb-5">
+          <div className="flex items-center gap-2">
+            <GitBranchIcon className="size-4 text-muted-foreground" />
+            <h2 className="text-lg font-semibold tracking-tight">
+              {detail.branch}
+            </h2>
+          </div>
           {detail.base && (
             <p className="text-xs text-muted-foreground">
               {aheadCount} commit{aheadCount === 1 ? "" : "s"} ahead of{" "}
-              <span className="font-mono">{detail.base}</span>
+              <span className="font-mono text-foreground/80">
+                {detail.base}
+              </span>
             </p>
           )}
         </header>
@@ -197,7 +205,7 @@ export function BranchDetail({
                 No timeline entries.
               </p>
             ) : (
-              <ScrollArea className="max-h-72">
+              <ScrollArea className="max-h-96">
                 <ol className="flex flex-col">
                   {detail.timeline.map((entry, i) => (
                     <li
@@ -206,19 +214,37 @@ export function BranchDetail({
                           ? `cp-${entry.checkpoint.id}-${i}`
                           : `commit-${entry.commit.sha}-${i}`
                       }
+                      className="relative flex gap-3 pb-3 pl-1 last:pb-0"
                     >
-                      {i > 0 && <Separator />}
+                      {/* Timeline spine + node. */}
+                      <div className="relative flex flex-col items-center">
+                        <span
+                          className={`mt-1.5 size-2 shrink-0 rounded-full ring-2 ring-background ${
+                            entry.kind === "checkpoint"
+                              ? "bg-committed"
+                              : "bg-muted-foreground"
+                          }`}
+                        />
+                        {i < detail.timeline.length - 1 && (
+                          <span className="w-px flex-1 bg-border" />
+                        )}
+                      </div>
                       {entry.kind === "checkpoint" ? (
                         <div
                           data-kind="checkpoint"
-                          className="flex items-baseline gap-2 py-2"
+                          className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2"
                         >
-                          <Badge variant="secondary">checkpoint</Badge>
+                          <Badge
+                            variant="outline"
+                            className="border-committed/30 bg-committed/10 text-committed"
+                          >
+                            checkpoint
+                          </Badge>
                           <span className="font-mono text-xs text-muted-foreground">
                             {entry.checkpoint.shortId ?? entry.checkpoint.id}
                           </span>
                           {entry.checkpoint.createdAt && (
-                            <span className="ml-auto text-xs text-muted-foreground">
+                            <span className="ml-auto font-mono text-[0.6875rem] text-muted-foreground/70">
                               {entry.checkpoint.createdAt}
                             </span>
                           )}
@@ -226,7 +252,7 @@ export function BranchDetail({
                       ) : (
                         <div
                           data-kind="commit"
-                          className="flex items-baseline gap-2 py-2"
+                          className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2"
                         >
                           <Badge variant="outline">commit</Badge>
                           <span className="font-mono text-xs text-muted-foreground">
@@ -268,10 +294,17 @@ export function BranchDetail({
 
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
-    <Card size="sm">
-      <CardContent className="flex flex-col gap-0.5">
-        <span className="text-xs text-muted-foreground">{label}</span>
-        <span className="text-lg font-semibold tabular-nums">{value}</span>
+    <Card
+      size="sm"
+      className="border-border/60 bg-card/60 transition-colors hover:border-border"
+    >
+      <CardContent className="flex flex-col gap-1.5">
+        <span className="text-[0.6875rem] font-medium uppercase tracking-wide text-muted-foreground">
+          {label}
+        </span>
+        <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+          {value}
+        </span>
       </CardContent>
     </Card>
   );

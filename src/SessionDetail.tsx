@@ -267,9 +267,22 @@ function SessionMetadata({
 }) {
   const sessionId = session?.sessionId;
   return (
-    <header className="flex flex-col gap-2 p-4">
+    <header className="flex flex-col gap-3 p-5">
+      <div className="flex items-center gap-2">
+        <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          Session
+        </span>
+        <span className="h-px flex-1 bg-border/60" />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
-        {session?.agent && <Badge variant="secondary">{session.agent}</Badge>}
+        {session?.agent && (
+          <Badge
+            variant="outline"
+            className="border-primary/30 bg-primary/10 text-primary"
+          >
+            {session.agent}
+          </Badge>
+        )}
         {session?.strategy && <Badge variant="outline">{session.strategy}</Badge>}
         {session?.model && (
           <Badge variant="outline" className="font-mono">
@@ -604,22 +617,26 @@ function TranscriptView({
 function TranscriptItemView({ item }: { item: TranscriptItem }) {
   if (item.kind === "user") {
     return (
-      <div className="flex flex-col gap-1 rounded-md border border-border bg-muted/30 p-3">
-        <span className="text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-muted/40 p-3.5">
+        <span className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-foreground/70">
           User
         </span>
-        <p className="whitespace-pre-wrap text-sm">{item.text}</p>
+        <p className="whitespace-pre-wrap text-sm leading-relaxed">
+          {item.text}
+        </p>
       </div>
     );
   }
 
   if (item.kind === "assistant") {
     return (
-      <div className="flex flex-col gap-1 rounded-md p-3">
-        <span className="text-[0.625rem] font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="flex flex-col gap-1.5 border-l-2 border-primary/40 py-1 pl-3.5">
+        <span className="text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-primary/80">
           Assistant
         </span>
-        <p className="whitespace-pre-wrap text-sm">{item.text}</p>
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+          {item.text}
+        </p>
       </div>
     );
   }
