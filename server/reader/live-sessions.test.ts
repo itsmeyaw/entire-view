@@ -139,6 +139,30 @@ describe("readLiveSessions", () => {
     expect(warnings.some((w) => w.includes("partial"))).toBe(true);
   });
 
+  test("excludes ended sessions (a finished session is not in-flight)", async () => {
+    // An ended session's state file lingers in `.git/entire-sessions/` after
+    // the session finishes. It is NOT in-flight, so it must not surface as a
+    // live session (which would otherwise resurrect a merged/deleted branch as
+    // a phantom "live" lane, or inflate a live branch's session count).
+    await writeSession(dir, "ended-1", {
+      session_id: "ended-1",
+      branch: "worktree-ui-polish",
+      phase: "ended",
+      ended_at: "2026-07-10T05:46:20.952007+02:00",
+    });
+    await writeSession(dir, "active-1", {
+      session_id: "active-1",
+      branch: "main",
+      phase: "active",
+    });
+
+    const { live, warnings } = await readLiveSessions(dir);
+
+    expect(warnings).toEqual([]);
+    expect(live).toHaveLength(1);
+    expect(live[0].sessionId).toBe("active-1");
+  });
+
   test("falls back to the file's uuid for sessionId when the field is absent", async () => {
     await writeSession(dir, "11111111-2222-3333-4444-555555555555", {
       branch: "main",

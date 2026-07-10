@@ -9,6 +9,10 @@
  * unparseable file is skipped with a warning rather than throwing (so a file
  * caught mid-write by the watcher never corrupts the view).
  *
+ * ENDED sessions are NOT in-flight: their state file lingers on disk after the
+ * session finishes (`phase: "ended"`), and surfacing them would resurrect a
+ * merged/deleted branch as a phantom "live" lane. They are skipped here.
+ *
  * A session-state file is `<uuid>.json`; sibling files (`<uuid>.agent`,
  * `.model`, `.banner`, `.trail-scope.json`) are NOT session state and are
  * skipped — note `.trail-scope.json` also ends in `.json`, so we match on the
@@ -188,6 +192,11 @@ export async function readLiveSessions(
 
     const session = parseLiveSession(raw, fileId);
     if (session) {
+      // An ended session's state file lingers on disk after it finishes; it is
+      // no longer in-flight, so skip it. Otherwise `enrichLanesWithLiveSessions`
+      // would resurrect a merged/deleted branch as a phantom "live" lane, or
+      // inflate a live branch's session count with finished work.
+      if (session.phase === "ended") continue;
       live.push(session);
     } else {
       // Partial/mid-write or unrecognized JSON — tolerate + surface, never throw.
