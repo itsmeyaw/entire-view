@@ -155,7 +155,7 @@ describe("SessionDetail", () => {
     expect(getByText(/subagent/i)).toBeDefined();
   });
 
-  test("shows session metadata: full ids, timestamps, agent/strategy, files, attribution", async () => {
+  test("shows session metadata: full ids, timestamps, agent/strategy, attribution", async () => {
     const { findByText, getByText } = render(
       <SessionDetail
         checkpointId={SESSION.checkpointId}
@@ -169,9 +169,39 @@ describe("SessionDetail", () => {
     expect(getByText(/90bb4c56307d/)).toBeDefined();
     expect(getByText(/Claude Code/)).toBeDefined();
     expect(getByText(/manual-commit/)).toBeDefined();
-    expect(getByText(/CLAUDE\.md/)).toBeDefined();
     // attribution agent share
     expect(getByText(/6\.5/)).toBeDefined();
+  });
+
+  test("renders the created timestamp as a readable string, not the raw ISO", async () => {
+    const { findByText, queryByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+      />,
+    );
+    // A readable, locale-formatted date — month name present, not the raw ISO.
+    const readable = new Date(SESSION.createdAt!).toLocaleString();
+    expect(await findByText(readable)).toBeDefined();
+    expect(queryByText("2026-07-09T20:29:37.684Z")).toBeNull();
+  });
+
+  test("does not list files touched in metadata (redundant with the commit diff)", async () => {
+    const { findByText, queryByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+      />,
+    );
+    // metadata is present…
+    expect(await findByText(/b591971e-f20a-4d42-9916-f8de02d0f617/)).toBeDefined();
+    // …but the touched-file list is gone (CLAUDE.md appears only there).
+    expect(queryByText(/CLAUDE\.md/)).toBeNull();
+    expect(queryByText(/files touched/i)).toBeNull();
   });
 
   test("tool-call rows are collapsed by default (summary shown, args/result hidden)", async () => {
@@ -325,6 +355,45 @@ describe("SessionDetail", () => {
     expect(queryByTestId("diff-view")).toBeNull();
   });
 
+  test("lays out the landing commit and the metadata+chat sidebar side-by-side", async () => {
+    const { findByTestId, getByTestId } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+        fetchLandingCommit={fixedLanding(LANDING)}
+      />,
+    );
+    // The wide middle column holds the landing commit…
+    const commitColumn = await findByTestId("session-commit-column");
+    expect(commitColumn.contains(getByTestId("landing-commit"))).toBe(true);
+    // …and the right sidebar holds both the metadata header and the chat.
+    const sidebar = getByTestId("session-sidebar");
+    expect(sidebar.contains(getByTestId("session-metadata"))).toBe(true);
+    expect(sidebar.textContent).toContain("Conversation");
+    // The two columns are distinct siblings, not nested.
+    expect(commitColumn.contains(sidebar)).toBe(false);
+    expect(sidebar.contains(commitColumn)).toBe(false);
+  });
+
+  test("shows an empty-state in the middle column when there is no landing commit", async () => {
+    const { findByTestId, getByTestId } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+        fetchLandingCommit={fixedLanding(undefined)}
+      />,
+    );
+    // The middle column persists (stable geometry) with an explanatory message.
+    const commitColumn = await findByTestId("session-commit-column");
+    expect(commitColumn.textContent).toMatch(/no landing commit/i);
+    // Sidebar chat still renders alongside it.
+    expect(getByTestId("session-sidebar").textContent).toContain("Conversation");
+  });
+
   test("shows a loading state, then the transcript", async () => {
     let resolve!: (t: Transcript) => void;
     const pending = new Promise<Transcript>((r) => {
@@ -353,12 +422,10 @@ describe("SessionDetail — safe conveniences (#9)", () => {
   function renderWith(
     overrides: {
       copyText?: (t: string) => Promise<void>;
-      openFile?: (p: string) => Promise<void>;
       branch?: string;
     } = {},
   ) {
     const copied: string[] = [];
-    const opened: string[] = [];
     const utils = render(
       <SessionDetail
         checkpointId={SESSION.checkpointId}
@@ -373,16 +440,9 @@ describe("SessionDetail — safe conveniences (#9)", () => {
             return Promise.resolve();
           })
         }
-        openFile={
-          overrides.openFile ??
-          ((p: string) => {
-            opened.push(p);
-            return Promise.resolve();
-          })
-        }
       />,
     );
-    return { ...utils, copied, opened };
+    return { ...utils, copied };
   }
 
   test("copy-resume copies the correct `entire session resume` command", async () => {
@@ -413,12 +473,21 @@ describe("SessionDetail — safe conveniences (#9)", () => {
     });
   });
 
-  test("open-file action calls the client with the touched file path", async () => {
-    const { findByTestId, opened } = renderWith();
-    const btn = await findByTestId("open-file-CLAUDE.md");
-    fireEvent.click(btn);
-    await waitFor(() => {
-      expect(opened).toEqual(["CLAUDE.md"]);
-    });
+  test("the id copy buttons are icon-only (no visible text) but keep their accessible name", async () => {
+    const { findByTestId, getByTestId } = renderWith();
+    const sessionBtn = await findByTestId("copy-session-id");
+    const checkpointBtn = getByTestId("copy-checkpoint-id");
+    // Icon-only to save space: no visible text label…
+    expect(sessionBtn.textContent?.trim()).toBe("");
+    expect(checkpointBtn.textContent?.trim()).toBe("");
+    // …but still reachable by assistive tech.
+    expect(sessionBtn.getAttribute("aria-label")).toMatch(/session id/i);
+    expect(checkpointBtn.getAttribute("aria-label")).toMatch(/checkpoint id/i);
+  });
+
+  test("the resume button keeps its visible text label", async () => {
+    const { findByTestId } = renderWith({ branch: "feature/x" });
+    const btn = await findByTestId("copy-resume");
+    expect(btn.textContent).toMatch(/resume/i);
   });
 });

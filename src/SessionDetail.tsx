@@ -2,11 +2,14 @@
  * SessionDetail — SEAM 3 (#5).
  *
  * A SELF-CONTAINED session detail pane: given a session's identity
- * (checkpointId + index), it fetches its own {@link Transcript} and renders it
- * chat-style — ordered user / assistant blocks, with tool calls as compact
- * collapsible rows (name + short summary) that expand to full args + result —
- * plus the session's metadata (full token breakdown, files touched,
- * attribution, full ids, timestamps, agent/strategy).
+ * (checkpointId + index), it fetches its own {@link Transcript} and lays it out
+ * in TWO side-by-side columns — a wide middle column for the landing-commit
+ * story (trailers, base→HEAD relation, diffs; an empty state when the checkpoint
+ * has no landing commit) and a fixed-width right sidebar with a pinned metadata
+ * header (token breakdown, attribution, full ids, timestamps, agent/strategy)
+ * above the scrolling conversation. The conversation renders chat-style —
+ * ordered user / assistant blocks, with tool calls as compact collapsible rows
+ * (name + short summary) that expand to full args + result.
  *
  * INTEGRATION WITH #4's SELECTION FRAMEWORK:
  * #4 lifts top-level selection into `Dashboard` and renders a
@@ -24,11 +27,10 @@
  */
 
 import { useEffect, useState } from "react";
-import { CheckIcon, CopyIcon, ExternalLinkIcon, TerminalIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, TerminalIcon } from "lucide-react";
 import {
   fetchLandingCommit as defaultFetchLandingCommit,
   fetchSessionTranscript as defaultFetchSessionTranscript,
-  openFileInEditor as defaultOpenFileInEditor,
 } from "@/lib/api";
 import { copyText as defaultCopyText } from "@/lib/clipboard";
 import { buildResumeCommand } from "@/lib/resume-command";
@@ -103,11 +105,6 @@ export interface SessionDetailProps {
    * `navigator.clipboard` helper. Used by the copy-resume / copy-id actions.
    */
   copyText?: (text: string) => Promise<void>;
-  /**
-   * #9 — open-file-in-editor client, injected for testability. Defaults to the
-   * real `POST /api/open-file` client. Used by the touched-file open buttons.
-   */
-  openFile?: (path: string) => Promise<void>;
 }
 
 type LoadState =
@@ -124,7 +121,6 @@ export function SessionDetail({
   fetchLandingCommit = defaultFetchLandingCommit,
   branch,
   copyText = defaultCopyText,
-  openFile = defaultOpenFileInEditor,
 }: SessionDetailProps) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [showAll, setShowAll] = useState(false);
@@ -176,45 +172,72 @@ export function SessionDetail({
   return (
     <section
       data-testid="session-detail"
-      className="flex h-full min-h-0 flex-col"
+      className="flex h-full min-h-0"
     >
       {/*
-       * A SINGLE scroll region for the entire pane: metadata, landing-commit
-       * diff, and transcript all scroll together within `h-full`, so the page
-       * body never scrolls and the master lane list stays put. (Nested
-       * independent scroll areas previously let the uncapped metadata + diff
-       * overflow the viewport — see #BUG1.)
+       * Two side-by-side columns, each its own `h-full` scroll region so the
+       * page body never scrolls and the master lane list stays put (see #BUG1):
+       *   - MIDDLE (flex-1): the landing-commit story — trailers, relation, and
+       *     diffs get the wide space diffs read best in. When the checkpoint has
+       *     no landing commit, an empty state keeps the column (stable geometry).
+       *   - RIGHT (fixed w-96): the session sidebar — a PINNED metadata header
+       *     (ids, actions, tokens) above a scrolling conversation.
        */}
-      <ScrollArea className="min-h-0 flex-1">
+      <div
+        data-testid="session-commit-column"
+        className="flex min-h-0 flex-1 flex-col border-r border-border/60"
+      >
+        <ScrollArea className="min-h-0 flex-1">
+          {/* #6 landing-commit context: trailers, base→HEAD relation, diffs. */}
+          {landing ? (
+            <LandingCommitSection landing={landing} />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-1 p-8 text-center">
+              <p className="text-sm font-medium text-muted-foreground">
+                No landing commit
+              </p>
+              <p className="text-xs text-muted-foreground/70">
+                This session hasn&rsquo;t condensed onto a commit yet.
+              </p>
+            </div>
+          )}
+        </ScrollArea>
+      </div>
+
+      <div
+        data-testid="session-sidebar"
+        className="flex w-96 min-h-0 shrink-0 flex-col"
+      >
+        {/* Pinned metadata header: session identity + actions stay put while the
+            conversation below scrolls. */}
         <SessionMetadata
           checkpointId={checkpointId}
           index={index}
           session={meta}
           branch={branch}
           copyText={copyText}
-          openFile={openFile}
         />
-        {/* #6 landing-commit context: trailers, base→HEAD relation, diffs. */}
-        {landing && <LandingCommitSection landing={landing} />}
         <Separator />
-        {state.status === "loading" && (
-          <p className="p-4 text-sm text-muted-foreground">
-            Loading transcript…
-          </p>
-        )}
-        {state.status === "error" && (
-          <p className="p-4 text-sm text-destructive">
-            Failed to load transcript: {state.message}
-          </p>
-        )}
-        {state.status === "ready" && (
-          <TranscriptView
-            transcript={state.transcript}
-            showAll={showAll}
-            onShowAll={() => setShowAll(true)}
-          />
-        )}
-      </ScrollArea>
+        <ScrollArea className="min-h-0 flex-1">
+          {state.status === "loading" && (
+            <p className="p-4 text-sm text-muted-foreground">
+              Loading transcript…
+            </p>
+          )}
+          {state.status === "error" && (
+            <p className="p-4 text-sm text-destructive">
+              Failed to load transcript: {state.message}
+            </p>
+          )}
+          {state.status === "ready" && (
+            <TranscriptView
+              transcript={state.transcript}
+              showAll={showAll}
+              onShowAll={() => setShowAll(true)}
+            />
+          )}
+        </ScrollArea>
+      </div>
     </section>
   );
 }
@@ -222,6 +245,16 @@ export function SessionDetail({
 /** Format a token count with thousands separators. */
 function fmt(n: number): string {
   return n.toLocaleString("en-US");
+}
+
+/**
+ * Render a session `createdAt` as a human-readable local date-time. Falls back
+ * to the raw string when it doesn't parse as a date, so a malformed value is
+ * still shown rather than dropped.
+ */
+function formatCreatedAt(createdAt: string): string {
+  const ms = Date.parse(createdAt);
+  return Number.isNaN(ms) ? createdAt : new Date(ms).toLocaleString();
 }
 
 function TokenRow({ label, value }: { label: string; value: number }) {
@@ -267,18 +300,19 @@ function SessionMetadata({
   session,
   branch,
   copyText,
-  openFile,
 }: {
   checkpointId: string;
   index: number;
   session?: Session;
   branch?: string;
   copyText: (text: string) => Promise<void>;
-  openFile: (path: string) => Promise<void>;
 }) {
   const sessionId = session?.sessionId;
   return (
-    <header className="flex flex-col gap-3 p-5">
+    <header
+      data-testid="session-metadata"
+      className="flex shrink-0 flex-col gap-3 p-5"
+    >
       <div className="flex items-center gap-2">
         <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           Session
@@ -303,8 +337,8 @@ function SessionMetadata({
       </div>
 
       {/* #9 — safe convenience actions toolbar. Non-mutating: copy-to-clipboard
-          + open-in-editor only. Coordinate: keep this cohesive `#9` block so it
-          merges beside #6's diff/trailer additions. */}
+          only. Coordinate: keep this cohesive `#9` block so it merges beside
+          #6's diff/trailer additions. */}
       <SessionActions
         branch={branch}
         sessionId={sessionId}
@@ -322,7 +356,7 @@ function SessionMetadata({
         {session?.createdAt && (
           <>
             <dt className="text-muted-foreground">Created</dt>
-            <dd className="font-mono">{session.createdAt}</dd>
+            <dd>{formatCreatedAt(session.createdAt)}</dd>
           </>
         )}
       </dl>
@@ -347,48 +381,6 @@ function SessionMetadata({
             <span> of {session.attribution.totalLines} lines</span>
           )}
         </div>
-      )}
-
-      {session?.filesTouched && session.filesTouched.length > 0 && (
-        <details className="text-xs">
-          <summary className="cursor-pointer text-muted-foreground">
-            {session.filesTouched.length} files touched
-          </summary>
-          <ul className="mt-1 flex flex-col gap-0.5 pl-2 font-mono">
-            {session.filesTouched.map((file) => (
-              <li
-                key={file}
-                className="flex items-center gap-1 break-all"
-              >
-                {/* #9 — open a touched file in the user's editor (server
-                    action; non-mutating — only launches $EDITOR). */}
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          data-testid={`open-file-${file}`}
-                          aria-label={`open ${file} in editor`}
-                          className="size-5 shrink-0"
-                          onClick={() => {
-                            void openFile(file);
-                          }}
-                        >
-                          <ExternalLinkIcon className="size-3" />
-                        </Button>
-                      }
-                    />
-                    <TooltipContent>Open in editor</TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-                <span>{file}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
       )}
     </header>
   );
@@ -507,7 +499,6 @@ function SessionActions({
           value={sessionId}
           copyText={copyText}
           icon={<CopyIcon className="size-3" />}
-          text="Session id"
         />
       )}
       <CopyButton
@@ -516,7 +507,6 @@ function SessionActions({
         value={checkpointId}
         copyText={copyText}
         icon={<CopyIcon className="size-3" />}
-        text="Checkpoint id"
       />
     </div>
   );
@@ -540,7 +530,8 @@ function CopyButton({
   value: string;
   copyText: (text: string) => Promise<void>;
   icon: React.ReactNode;
-  text: string;
+  /** Visible text label. Omit for an icon-only button (saves space). */
+  text?: string;
 }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -551,10 +542,10 @@ function CopyButton({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size={text ? "sm" : "icon"}
               data-testid={testId}
               aria-label={label}
-              className="h-7 gap-1 px-2 text-xs"
+              className={text ? "h-7 gap-1 px-2 text-xs" : "size-7"}
               onClick={() => {
                 copyText(value)
                   .then(() => {
