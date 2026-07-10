@@ -1,0 +1,119 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "809fda80d949",
+  "session_id": "8233ca7f-fef6-4190-a5ab-4dd91205959f",
+  "strategy": "manual-commit",
+  "created_at": "2026-07-10T03:04:55.956547Z",
+  "branch": "main",
+  "checkpoints_count": 4,
+  "save_step_count": 3,
+  "files_touched": [
+    "LICENSE",
+    "README.md"
+  ],
+  "agent": "Claude Code",
+  "model": "us.anthropic.claude-opus-4-8[1m]",
+  "turn_id": "9c59fa13cdac",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 96519,
+    "cache_creation_tokens": 1479960,
+    "cache_read_tokens": 32548944,
+    "output_tokens": 133539,
+    "api_call_count": 172
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-strategic-compact-2026-07-10T02:57:01.969804Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "strategic-compact"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "7c4c863f5ebb",
+      "timestamp": "2026-07-10T02:57:01.969804Z",
+      "native": {
+        "command": "/strategic-compact"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/strategic-compact",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_bdrk_01CDEf6NTRwFn1pNQcuYzzPs",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:dispatching-parallel-agents"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "9c59fa13cdac",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 20,
+        "end": 21,
+        "entry_ids": [
+          "3bc0ff06-45b4-44cf-bfdb-34201e7a3e1a"
+        ],
+        "tool_use_id": "toolu_bdrk_01CDEf6NTRwFn1pNQcuYzzPs"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_bdrk_01CDEf6NTRwFn1pNQcuYzzPs"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:dispatching-parallel-agents",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 9
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-07-10T03:04:55.801331Z",
+    "agent_lines": 224,
+    "agent_removed": 22,
+    "human_added": 7,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 231,
+    "total_lines_changed": 253,
+    "agent_percentage": 97.23320158102767,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 5,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5
+      }
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 12,
+      "user_lines_removed": 0,
+      "agent_lines_added": 236,
+      "agent_lines_removed": 22,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5,
+        "LICENSE": 7
+      }
+    }
+  ]
+}
