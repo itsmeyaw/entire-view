@@ -136,7 +136,10 @@ export function BranchDetail({
         </header>
 
         <section aria-label="Aggregate stats" className="grid grid-cols-3 gap-3">
-          <StatCard label="Total tokens" value={totalTokens.toLocaleString()} />
+          <StatCard
+            label="Total tokens"
+            value={totalTokens.toLocaleString("en-US")}
+          />
           <StatCard
             label="Files touched"
             value={String(detail.stats.filesTouchedCount)}

@@ -178,32 +178,43 @@ export function SessionDetail({
       data-testid="session-detail"
       className="flex h-full min-h-0 flex-col"
     >
-      <SessionMetadata
-        checkpointId={checkpointId}
-        index={index}
-        session={meta}
-        branch={branch}
-        copyText={copyText}
-        openFile={openFile}
-      />
-      {/* #6 landing-commit context: trailers, base→HEAD relation, diffs. */}
-      {landing && <LandingCommitSection landing={landing} />}
-      <Separator />
-      {state.status === "loading" && (
-        <p className="p-4 text-sm text-muted-foreground">Loading transcript…</p>
-      )}
-      {state.status === "error" && (
-        <p className="p-4 text-sm text-destructive">
-          Failed to load transcript: {state.message}
-        </p>
-      )}
-      {state.status === "ready" && (
-        <TranscriptView
-          transcript={state.transcript}
-          showAll={showAll}
-          onShowAll={() => setShowAll(true)}
+      {/*
+       * A SINGLE scroll region for the entire pane: metadata, landing-commit
+       * diff, and transcript all scroll together within `h-full`, so the page
+       * body never scrolls and the master lane list stays put. (Nested
+       * independent scroll areas previously let the uncapped metadata + diff
+       * overflow the viewport — see #BUG1.)
+       */}
+      <ScrollArea className="min-h-0 flex-1">
+        <SessionMetadata
+          checkpointId={checkpointId}
+          index={index}
+          session={meta}
+          branch={branch}
+          copyText={copyText}
+          openFile={openFile}
         />
-      )}
+        {/* #6 landing-commit context: trailers, base→HEAD relation, diffs. */}
+        {landing && <LandingCommitSection landing={landing} />}
+        <Separator />
+        {state.status === "loading" && (
+          <p className="p-4 text-sm text-muted-foreground">
+            Loading transcript…
+          </p>
+        )}
+        {state.status === "error" && (
+          <p className="p-4 text-sm text-destructive">
+            Failed to load transcript: {state.message}
+          </p>
+        )}
+        {state.status === "ready" && (
+          <TranscriptView
+            transcript={state.transcript}
+            showAll={showAll}
+            onShowAll={() => setShowAll(true)}
+          />
+        )}
+      </ScrollArea>
     </section>
   );
 }
@@ -583,34 +594,32 @@ function TranscriptView({
     : transcript.items;
 
   return (
-    <ScrollArea className="min-h-0 flex-1">
-      <div className="flex flex-col gap-3 p-4">
-        {transcript.warnings.length > 0 && (
-          <div
-            role="status"
-            className="rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground"
-          >
-            {transcript.warnings.map((w, i) => (
-              <p key={i}>{w}</p>
-            ))}
-          </div>
-        )}
+    <div className="flex flex-col gap-3 p-4">
+      {transcript.warnings.length > 0 && (
+        <div
+          role="status"
+          className="rounded-md border border-border bg-muted/40 p-2 text-xs text-muted-foreground"
+        >
+          {transcript.warnings.map((w, i) => (
+            <p key={i}>{w}</p>
+          ))}
+        </div>
+      )}
 
-        {visible.map((item, i) => (
-          <TranscriptItemView key={i} item={item} />
-        ))}
+      {visible.map((item, i) => (
+        <TranscriptItemView key={i} item={item} />
+      ))}
 
-        {capped && (
-          <button
-            type="button"
-            onClick={onShowAll}
-            className="self-center rounded-md border border-border px-3 py-1 text-xs text-muted-foreground hover:bg-accent"
-          >
-            Show all {total} items
-          </button>
-        )}
-      </div>
-    </ScrollArea>
+      {capped && (
+        <button
+          type="button"
+          onClick={onShowAll}
+          className="self-center rounded-md border border-border px-3 py-1 text-xs text-muted-foreground hover:bg-accent"
+        >
+          Show all {total} items
+        </button>
+      )}
+    </div>
   );
 }
 
