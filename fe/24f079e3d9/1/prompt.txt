@@ -1,0 +1,1 @@
+It seems that the UI is not that polished yet for now. Polish the UI in a worktree. Use playwright MCP to take a look into the UI and judge the result. Make it modern. Make sure to also past and inactive sessions to be visible, too! Interact with the design to be able to judge the interaction result.

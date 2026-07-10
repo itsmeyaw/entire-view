@@ -1,0 +1,127 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "fe24f079e3d9",
+  "session_id": "ff9b0df2-1640-4977-92dc-553541cb60b9",
+  "strategy": "manual-commit",
+  "created_at": "2026-07-10T04:23:02.672914Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    "src/BranchDetail.tsx",
+    "src/SessionDetail.tsx"
+  ],
+  "agent": "Claude Code",
+  "model": "",
+  "turn_id": "ca078729db4a",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 22929,
+    "cache_creation_tokens": 229110,
+    "cache_read_tokens": 13846134,
+    "output_tokens": 57095,
+    "api_call_count": 101
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_bdrk_014nna6eYQ1GZHCfyC6YmZeL",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "frontend-design"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "ca078729db4a",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 20,
+        "end": 21,
+        "entry_ids": [
+          "75f99f76-3fa2-475f-b218-d23189cf7c30"
+        ],
+        "tool_use_id": "toolu_bdrk_014nna6eYQ1GZHCfyC6YmZeL"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_bdrk_014nna6eYQ1GZHCfyC6YmZeL"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: frontend-design",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_bdrk_013QmAD6azKZ3i81QMEQEqkd",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:using-git-worktrees"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "ca078729db4a",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 21,
+        "end": 22,
+        "entry_ids": [
+          "152b2b65-9b88-472b-a89d-79f74662e624"
+        ],
+        "tool_use_id": "toolu_bdrk_013QmAD6azKZ3i81QMEQEqkd"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_bdrk_013QmAD6azKZ3i81QMEQEqkd"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:using-git-worktrees",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-07-10T04:23:02.479237Z",
+    "agent_lines": 20,
+    "agent_removed": 22,
+    "human_added": 12,
+    "human_modified": 52,
+    "human_removed": 0,
+    "total_committed": 84,
+    "total_lines_changed": 106,
+    "agent_percentage": 39.62264150943396,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 5,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 5,
+      "user_lines_removed": 0,
+      "agent_lines_added": 516,
+      "agent_lines_removed": 317,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5
+      }
+    }
+  ]
+}
