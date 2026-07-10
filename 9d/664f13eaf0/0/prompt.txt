@@ -1,0 +1,1 @@
+Why does the `bun run start` do not update the view when a new commit or  push is done?
