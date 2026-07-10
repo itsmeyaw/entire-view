@@ -123,6 +123,19 @@ describe("SessionDetail", () => {
     expect(await findByText("I'll read the README.")).toBeDefined();
   });
 
+  test("marks the start of the conversation with a Conversation header", async () => {
+    const { findByText } = render(
+      <SessionDetail
+        checkpointId={SESSION.checkpointId}
+        index={SESSION.index}
+        session={SESSION}
+        fetchTranscript={fixed(TRANSCRIPT)}
+      />,
+    );
+    // A clear divider header separates commit metadata from the chat.
+    expect(await findByText("Conversation")).toBeDefined();
+  });
+
   test("shows full token breakdown including subagent tokens", async () => {
     const { findByText, getByText } = render(
       <SessionDetail
