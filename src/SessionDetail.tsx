@@ -595,6 +595,18 @@ function TranscriptView({
 
   return (
     <div className="flex flex-col gap-3 p-4">
+      {/* A clear divider marking where commit metadata ends and the chat
+          begins — mirrors the "Session" / "Landing commit" section labels. */}
+      <div className="flex items-center gap-2">
+        <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          Conversation
+        </span>
+        <span className="h-px flex-1 bg-border/60" />
+        <span className="font-mono text-[0.6875rem] text-muted-foreground/70">
+          {total} {total === 1 ? "message" : "messages"}
+        </span>
+      </div>
+
       {transcript.warnings.length > 0 && (
         <div
           role="status"
