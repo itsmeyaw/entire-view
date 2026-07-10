@@ -1,0 +1,1 @@
+Why does multiple sessions share the same commit in the UI? Check this usuing the playwright mcp
