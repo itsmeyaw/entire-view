@@ -446,7 +446,7 @@ function MasterPane({
   }
 
   return (
-    <ScrollArea className="flex-1">
+    <ScrollArea className="min-h-0 flex-1">
       <div className="px-4 pt-4 pb-2">
         <h2 className="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           Branches

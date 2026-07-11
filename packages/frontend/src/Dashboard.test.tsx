@@ -155,6 +155,25 @@ describe("Dashboard", () => {
     expect(s1).toBeDefined();
   });
 
+  test("clamps the lane list scroll container so the sidebar scrolls instead of growing the page", async () => {
+    // The <ScrollArea> that holds the lanes is a flex child; without min-h-0 it
+    // keeps its content height (default min-height:auto) and never scrolls, so a
+    // tall lane list pushes the whole document to scroll and the detail pane off
+    // screen. The scroll container must be allowed to shrink below its content.
+    const lanes: Lane[] = [
+      { branch: "feature/x", hasEntireData: false, status: "idle" },
+    ];
+
+    const { findByTestId, container } = render(
+      <Dashboard fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))} />,
+    );
+
+    await findByTestId("lane-feature/x");
+    const scrollArea = container.querySelector('[data-slot="scroll-area"]');
+    expect(scrollArea).not.toBeNull();
+    expect(scrollArea!.className).toMatch(/\bmin-h-0\b/);
+  });
+
   test("bounds an expanded lane's session roster so it scrolls instead of overflowing", async () => {
     // A lane with many sessions must not push the rest of the sidebar off
     // screen: the roster is wrapped in a fixed-height, internally-scrolling box.
