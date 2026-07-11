@@ -16,8 +16,9 @@ from git and `.git` files, so it has **no dependency on the `entire` binary**.
 
 - **Fleet at a glance** — one lane per branch, with live / idle / committed
   status, live progress, latest checkpoint, and base→HEAD relation.
-- **Real-time** — a Server-Sent Events stream pushes a fresh snapshot on every
-  detected change (session file write, checkpoint ref move, HEAD move).
+- **Real-time** — a tRPC `onSnapshot` subscription (served over SSE) pushes a
+  fresh snapshot on every detected change (session file write, checkpoint ref
+  move, HEAD move).
 - **Master–detail UI** — lanes stay visible and live on one side; a detail pane
   shows the selected branch or session on the other.
 - **Deep session inspection** — chat-style transcript, collapsible tool calls,
@@ -67,27 +68,30 @@ non-zero with a clear message.
 ### Build the frontend
 
 ```bash
-bun run build      # tsc -b && vite build → dist/
+bun run build      # typecheck (all packages) then frontend vite build → dist/
 ```
 
-The server serves `dist/` when present, falling back to the repo-root
-`index.html` template before a build.
+The server serves the frontend package's `dist/` when present, falling back to
+the frontend package root's `index.html` template before a build.
 
 ---
 
 ## Usage
 
-| Command             | What it does                                                    |
-| ------------------- | --------------------------------------------------------------- |
-| `bun run start`     | Start the localhost server against the current git repo         |
-| `bun run dev`       | Vite dev server with HMR (frontend only)                        |
-| `bun run build`     | Type-check and build the production frontend into `dist/`       |
-| `bun run preview`   | Preview the production build                                     |
-| `bun test`          | Run the full test suite (Bun test runner)                       |
-| `bun run lint`      | Lint with Oxlint                                                 |
+| Command                | What it does                                                       |
+| ---------------------- | ----------------------------------------------------------------- |
+| `bun run start`        | Start the localhost server against the current git repo           |
+| `bun run dev:server`   | Bun server with `--watch` (serves `/trpc`)                        |
+| `bun run dev:frontend` | Vite dev server with HMR (proxies `/trpc` → `127.0.0.1:4517`)     |
+| `bun run build`        | `typecheck` then the frontend `vite build` into `dist/`           |
+| `bun run typecheck`    | Type-check all three packages                                     |
+| `bun test`             | Run the full test suite (Bun test runner)                         |
+| `bun run lint`         | Lint with Oxlint                                                  |
 
-The executable is also declared as a `bin` (`entire-view`), so once linked it
-can be invoked directly inside any repository.
+There is no single `dev` script: run `dev:server` and `dev:frontend` in separate
+terminals (Vite proxies `/trpc` to the Bun server). The `entire-view` executable
+is declared as a `bin` on `@entire-view/server`, so once linked it can be invoked
+directly inside any repository.
 
 ---
 
@@ -96,14 +100,14 @@ can be invoked directly inside any repository.
 entire-view is organized around three **seams**, each independently testable:
 
 ```
- ┌────────────────────────┐   ┌────────────────────────┐   ┌────────────────────────┐
- │ Seam 1 — Reader        │   │ Seam 2 — HTTP + SSE API │   │ Seam 3 — React shell   │
- │ repo dir → snapshot    │──▶│ /api/* + /api/events    │──▶│ master–detail dashboard│
- │ (server/reader)        │   │ (server/server.ts)      │   │ (src/)                 │
- └────────────────────────┘   └────────────────────────┘   └────────────────────────┘
+ ┌──────────────────────────────┐   ┌──────────────────────────────┐   ┌──────────────────────────────┐
+ │ Seam 1 — Reader              │   │ Seam 2 — tRPC API            │   │ Seam 3 — React shell         │
+ │ repo dir → snapshot          │──▶│ /trpc (router + server)      │──▶│ master–detail dashboard      │
+ │ (packages/server/src/reader) │   │ (packages/server/src)        │   │ (packages/frontend/src)      │
+ └──────────────────────────────┘   └──────────────────────────────┘   └──────────────────────────────┘
 ```
 
-### Seam 1 — Reader (`server/reader/`)
+### Seam 1 — Reader (`packages/server/src/reader/`)
 
 A **versioned, fail-soft adapter** that turns a repository directory into a
 `DomainSnapshot`. It reads three `entire` data sources directly:
@@ -129,34 +133,48 @@ sort. Notable modules:
 - `live-sessions.ts` — in-flight session detection
 - `branch-detail.ts` — timeline, commits-ahead, aggregate stats
 
-### Seam 2 — HTTP + SSE API (`server/server.ts`)
+### Seam 2 — tRPC API (`packages/server/src/{router,server}.ts`)
 
-A Bun server bound to `127.0.0.1`. Routes:
+A Bun server bound to `127.0.0.1`, with a single tRPC `AppRouter` mounted at
+`/trpc` (via `fetchRequestHandler`). Everything else is static asset serving
+with a SPA fallback to `index.html`. The router's procedures:
 
-| Method | Route                          | Purpose                                              |
-| ------ | ------------------------------ | ---------------------------------------------------- |
-| `GET`  | `/api/snapshot`                | Full `DomainSnapshot` as JSON                        |
-| `GET`  | `/api/events`                  | SSE stream: `snapshot` events + keep-alive `ping`s   |
-| `GET`  | `/api/branch/:branch`          | Branch detail (timeline, commits-ahead, stats, trail)|
-| `GET`  | `/api/session/:cp/:index`      | Session transcript for a committed checkpoint        |
-| `GET`  | `/api/commit/:checkpointId`    | Landing commit + trailers + scoped diffs             |
-| `POST` | `/api/open-file`               | Open a validated repo file in `$EDITOR` (read-only)  |
-| `GET`  | *anything else*                | Static assets, with SPA fallback to `index.html`     |
+| Kind           | Procedure       | Input                        | Output                     |
+| -------------- | --------------- | ---------------------------- | -------------------------- |
+| `query`        | `snapshot`      | —                            | `DomainSnapshot`           |
+| `query`        | `branch`        | `{ branch }`                 | `BranchDetail`             |
+| `query`        | `session`       | `{ checkpointId, index }`    | `Transcript`               |
+| `query`        | `landingCommit` | `{ checkpointId }`           | `LandingCommit \| null`    |
+| `mutation`     | `openFile`      | `{ path }`                   | `{ path }`                 |
+| `subscription` | `onSnapshot`    | —                            | `DomainSnapshot` (stream)  |
 
-The SSE stream (`/api/events`) shares **one** change stream
-(`server/watch.ts` — fs.watch + polling, debounced) across all connected
-clients, and sends the whole snapshot on each change. `/api/open-file` validates
-the path is an existing file inside the repo (no traversal) and only *stats +
-launches an editor* — it never writes refs, sessions, or checkpoints.
+`onSnapshot` replaces the old SSE stream: it's an async generator that yields a
+fresh snapshot on connect and again on every change, served over SSE by tRPC's
+`httpSubscriptionLink`. It shares the same change stream
+(`packages/server/src/watch.ts` — fs.watch + polling, debounced), created
+per-subscription and torn down on disconnect, so a server with no live
+subscribers pays no watcher cost.
 
-### Seam 3 — React shell (`src/`)
+Zod validates **inputs only** (the few small arguments). Output types are the
+readers' return types and flow to the client purely by inference from
+`AppRouter` (a type-only import) — nothing is re-validated at runtime, matching
+the reader's fail-soft philosophy. `landingCommit` returns `null` (not an error)
+when a checkpoint has no landing commit.
+
+The API stays **read-only**: `openFile` is the only mutation-shaped procedure,
+and it still never writes git or `entire` state — it validates the path is an
+existing file inside the repo (no traversal) and only *stats + launches an
+editor*, throwing when the path escapes the repo or is missing.
+
+### Seam 3 — React shell (`packages/frontend/src/`)
 
 React 19 + Vite 8 + Tailwind v4, with **shadcn UI components** throughout. A
 master–detail layout:
 
 - **`Dashboard.tsx`** — the lane list (master). Each `LaneCard` shows status, a
   live dot + progress, attribution, and expands to reveal its sessions.
-  Subscribes to `/api/events` for real-time updates.
+  Subscribes to the tRPC `onSnapshot` subscription (through `lib/events.ts`) for
+  real-time updates.
 - **`BranchDetail.tsx`** — branch stats, commit timeline, commits-ahead, and the
   trail section.
 - **`SessionDetail.tsx`** — chat-style transcript, collapsible tool-call rows,
@@ -165,10 +183,13 @@ master–detail layout:
 - **`DiffView.tsx`** — rendered file diffs.
 - **`selection.ts`** — the `Selection` union that drives the detail pane.
 
-The client API and utilities live in `lib/` (`api.ts`, `events.ts`,
-`clipboard.ts`, `resume-command.ts`).
+The browser client helpers live in `packages/frontend/lib/`: `trpc.ts` (the
+vanilla `createTRPCClient<AppRouter>()`), `api.ts` and `events.ts` (thin,
+injectable wrappers over that client that keep the same signatures the
+components already used, so the REST→tRPC swap touched no component),
+`clipboard.ts`, and `utils.ts`.
 
-### Shared contract (`shared/snapshot.ts`)
+### Shared contract (`packages/lib/src/snapshot.ts` — `@entire-view/lib`)
 
 The single source of truth for the data shape flowing through all three seams.
 It has no platform-specific imports (no `bun:*`, `node:*`, or DOM) so both the
@@ -196,23 +217,33 @@ See [`CONTEXT.md`](./CONTEXT.md) for the full glossary.
 
 ```
 entire-view/
-├── src/                 # Seam 3 — React shell (Dashboard, BranchDetail, SessionDetail, DiffView)
-│   └── index.ts         # `entire-view` executable entry point
-├── server/
-│   ├── cli.ts           # testable CLI core (run(): verify git repo → start server)
-│   ├── server.ts        # Seam 2 — HTTP + SSE API and static host
-│   ├── watch.ts         # shared change stream (fs.watch + poll, debounced)
-│   ├── open-file.ts     # #9 — validated, read-only editor launch
-│   └── reader/          # Seam 1 — versioned fail-soft reader (→ DomainSnapshot)
-├── shared/
-│   └── snapshot.ts      # shared domain-snapshot contract (single source of truth)
-├── lib/                 # frontend client (api, events, clipboard, resume-command)
-├── components/          # shadcn UI components
-└── CONTEXT.md           # domain glossary
+├── packages/
+│   ├── lib/                    # @entire-view/lib — zero-dep shared contract
+│   │   └── src/snapshot.ts     # the domain-snapshot contract (single source of truth)
+│   ├── server/                 # @entire-view/server — Bun server + reader + bin
+│   │   └── src/
+│   │       ├── bin.ts          # `entire-view` executable entry point (boots the server)
+│   │       ├── cli.ts          # testable CLI core (run(): verify git repo → start server)
+│   │       ├── router.ts       # Seam 2 — the tRPC AppRouter (the API surface)
+│   │       ├── server.ts       # Seam 2 — Bun server: mounts /trpc + static host
+│   │       ├── watch.ts        # shared change stream (fs.watch + poll, debounced)
+│   │       ├── open-file.ts    # #9 — validated, read-only editor launch
+│   │       └── reader/         # Seam 1 — versioned fail-soft reader (→ DomainSnapshot)
+│   └── frontend/               # @entire-view/frontend — React app
+│       ├── src/                # Seam 3 — React shell (Dashboard, BranchDetail, …)
+│       ├── lib/                # browser client (trpc, api, events, clipboard, utils)
+│       └── components/         # shadcn UI components
+├── entire-cli/                 # the `entire` Go submodule (unchanged, outside packages/)
+└── CONTEXT.md                  # domain glossary
 ```
 
-The path alias `@/*` maps to the repository root, so `shared/` and `server/`
-are importable from both the server and the frontend.
+Bun native workspaces (`workspaces: ["packages/*"]`) orchestrate the build — no
+Turborepo. Each package owns its own `@/*` alias mapped to its own root: in
+`frontend`, `@/*` resolves to the frontend package root (so shadcn's
+`@/components` and `@/lib/utils` keep working); in `server`, `@/*` resolves to
+`packages/server/src`. Cross-package imports go through package names
+(`@entire-view/lib`, and a type-only `import type { AppRouter } from
+"@entire-view/server"` in the frontend).
 
 ---
 
@@ -221,10 +252,13 @@ are importable from both the server and the frontend.
 - **Runtime & tooling:** Bun (never npm/pnpm/vite directly for scripts).
 - **Testing:** test-driven development with the Bun test runner. DOM tests use
   happy-dom, registered via `test-setup.ts`. The suite currently runs
-  **202 tests** green.
+  **197 tests** green.
 - **Frontend:** shadcn components (not raw Tailwind).
-- **Reader contract:** keep `shared/snapshot.ts` additive; bump
+- **Reader contract:** keep `packages/lib/src/snapshot.ts` additive; bump
   `SNAPSHOT_SCHEMA_VERSION` only on breaking changes.
+- **Architecture decisions:** the monorepo split and the tRPC-over-REST/SSE
+  choice are recorded in [`docs/adr/0002-monorepo-lib-server-frontend.md`](./docs/adr/0002-monorepo-lib-server-frontend.md)
+  and [`docs/adr/0003-trpc-over-rest-sse.md`](./docs/adr/0003-trpc-over-rest-sse.md).
 
 ### Design constraints (invariants)
 

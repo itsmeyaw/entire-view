@@ -1,21 +1,4 @@
 {
   "files": [],
-  "compilerOptions": {
-    "paths": {
-      "@/*": [
-        "./*"
-      ]
-    }
-  },
-  "references": [
-    {
-      "path": "./tsconfig.app.json"
-    },
-    {
-      "path": "./tsconfig.node.json"
-    },
-    {
-      "path": "./tsconfig.server.json"
-    }
-  ]
+  "comment": "Per-package typecheck (bun/vite transpile; tsc is typecheck-only, noEmit). Run `bun run typecheck` to check all three packages."
 }

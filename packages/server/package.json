@@ -1,0 +1,21 @@
+{
+  "name": "@entire-view/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "entire-view": "./src/bin.ts"
+  },
+  "exports": {
+    ".": "./src/router.ts"
+  },
+  "scripts": {
+    "dev": "bun run --watch src/bin.ts",
+    "start": "bun run src/bin.ts"
+  },
+  "dependencies": {
+    "@entire-view/lib": "workspace:*",
+    "@trpc/server": "^11.18.0",
+    "zod": "^4.4.3"
+  }
+}
