@@ -216,7 +216,7 @@ export function Dashboard({
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-80 shrink-0 flex-col border-r border-border/60 bg-sidebar/40">
+        <aside className="flex min-h-0 w-80 shrink-0 flex-col border-r border-border/60 bg-sidebar/40">
           <MasterPane state={state} onSelect={setSelection} selection={selection} />
         </aside>
         <main className="flex min-h-0 flex-1 flex-col">
@@ -655,8 +655,12 @@ function LaneCard({
             </CollapsibleTrigger>
 
             <CollapsibleContent>
+              {/* Bound the roster: a deep session list scrolls WITHIN this box
+                  (fixed max-height + native overflow) instead of stretching the
+                  lane and pushing the rest of the sidebar past the viewport. */}
               <ul
-                className="mt-1 flex flex-col gap-0.5"
+                data-testid={`session-roster-${lane.branch}`}
+                className="mt-1 flex max-h-56 flex-col gap-0.5 overflow-y-auto"
                 aria-label={`sessions for ${lane.branch}`}
               >
                 {sessions.map((session) => (

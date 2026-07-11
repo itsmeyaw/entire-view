@@ -155,6 +155,36 @@ describe("Dashboard", () => {
     expect(s1).toBeDefined();
   });
 
+  test("bounds an expanded lane's session roster so it scrolls instead of overflowing", async () => {
+    // A lane with many sessions must not push the rest of the sidebar off
+    // screen: the roster is wrapped in a fixed-height, internally-scrolling box.
+    const sessions = Array.from({ length: 20 }, (_, i) => ({
+      checkpointId: "90bb4c56307d",
+      index: i,
+      sessionId: `sess-${i}`,
+    }));
+    const lanes: Lane[] = [
+      {
+        branch: "feature/x",
+        hasEntireData: true,
+        status: "committed",
+        latestCheckpoint: { id: "90bb4c56307d", shortId: "90bb4c56307d" },
+        sessions,
+      },
+    ];
+
+    const { findByTestId } = render(
+      <Dashboard fetchSnapshot={fixedSnapshot(snapshotWithLanes(lanes))} />,
+    );
+
+    fireEvent.click(await findByTestId("lane-expand-feature/x"));
+
+    const roster = await findByTestId("session-roster-feature/x");
+    // Bounded height + internal vertical scroll keep a deep roster contained.
+    expect(roster.className).toMatch(/\bmax-h-/);
+    expect(roster.className).toMatch(/\boverflow-y-auto\b/);
+  });
+
   test("selecting a session renders the SessionDetail for it (#5)", async () => {
     const lanes: Lane[] = [
       {
