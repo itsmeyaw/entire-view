@@ -1,0 +1,25 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "6184fc7baf93",
+  "session_id": "5422e1d2-8950-4982-942b-5bd86e6a47bc",
+  "strategy": "manual-commit",
+  "created_at": "2026-07-13T06:41:26.485275Z",
+  "branch": "feat/publishing-pipeline",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "",
+  "turn_id": "37066d268cb9",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 17422,
+    "cache_creation_tokens": 257722,
+    "cache_read_tokens": 5950356,
+    "output_tokens": 63694,
+    "api_call_count": 74
+  },
+  "session_metrics": {
+    "turn_count": 7
+  }
+}
