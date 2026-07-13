@@ -1,0 +1,220 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "ebc05a7ec06c",
+  "session_id": "b2c87349-b961-40e2-9d44-9b71bcc56461",
+  "strategy": "manual-commit",
+  "created_at": "2026-07-13T06:32:36.50712Z",
+  "branch": "feat/publishing-pipeline",
+  "checkpoints_count": 5,
+  "save_step_count": 5,
+  "files_touched": [
+    "docs/adr/0004-embed-frontend-in-compiled-binary.md"
+  ],
+  "agent": "Claude Code",
+  "model": "us.anthropic.claude-opus-4-8[1m]",
+  "turn_id": "92a1d8475b29",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 41243,
+    "cache_creation_tokens": 134568,
+    "cache_read_tokens": 1665985,
+    "output_tokens": 26879,
+    "api_call_count": 30
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-grill-with-docs-2026-07-12T16:34:20.430543Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "grill-with-docs"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "4ebb941ebf3b",
+      "timestamp": "2026-07-12T16:34:20.430543Z",
+      "native": {
+        "command": "/grill-with-docs"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/grill-with-docs",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "prompt-skill-claude-code-to-prd-2026-07-12T16:45:35.484802Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "to-prd"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "f502f0b9d228",
+      "timestamp": "2026-07-12T16:45:35.484802Z",
+      "native": {
+        "command": "/to-prd"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/to-prd",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "prompt-skill-claude-code-strategic-compact-2026-07-12T16:51:19.750827Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "strategic-compact"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "68b64b79cbd0",
+      "timestamp": "2026-07-12T16:51:19.750827Z",
+      "native": {
+        "command": "/strategic-compact"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/strategic-compact",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "prompt-skill-claude-code-to-issues-2026-07-12T21:57:52.144154Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "to-issues"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "92a1d8475b29",
+      "timestamp": "2026-07-12T21:57:52.144154Z",
+      "native": {
+        "command": "/to-issues"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/to-issues",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 5
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-07-13T06:32:36.468464Z",
+    "agent_lines": 54,
+    "agent_removed": 0,
+    "human_added": 547,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 601,
+    "total_lines_changed": 601,
+    "agent_percentage": 8.985024958402663,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 4777,
+      "user_lines_removed": 20,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5,
+        ".playwright-mcp/page-2026-07-10T22-55-43-820Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T22-56-10-314Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T22-56-18-848Z.yml": 154,
+        ".playwright-mcp/page-2026-07-10T22-56-24-289Z.yml": 342,
+        ".playwright-mcp/page-2026-07-10T22-56-33-618Z.yml": 342,
+        ".playwright-mcp/page-2026-07-10T23-41-30-880Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T23-42-04-285Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T23-42-36-437Z.yml": 115,
+        ".playwright-mcp/page-2026-07-10T23-42-43-906Z.yml": 225,
+        ".playwright-mcp/page-2026-07-10T23-42-53-536Z.yml": 387,
+        ".playwright-mcp/page-2026-07-11T22-03-58-798Z.yml": 15,
+        ".playwright-mcp/page-2026-07-11T22-04-05-544Z.yml": 151,
+        ".playwright-mcp/page-2026-07-11T22-04-09-186Z.yml": 237,
+        ".playwright-mcp/page-2026-07-11T22-07-24-519Z.yml": 15,
+        ".playwright-mcp/page-2026-07-11T22-07-34-422Z.yml": 154,
+        ".playwright-mcp/page-2026-07-11T22-07-37-705Z.yml": 240,
+        ".playwright-mcp/page-2026-07-11T22-07-40-852Z.yml": 326,
+        ".playwright-mcp/page-2026-07-11T22-08-04-017Z.yml": 513,
+        ".playwright-mcp/page-2026-07-11T22-10-14-556Z.yml": 15,
+        ".playwright-mcp/page-2026-07-11T22-10-18-312Z.yml": 154,
+        ".playwright-mcp/page-2026-07-11T22-10-22-542Z.yml": 240,
+        ".playwright-mcp/page-2026-07-11T22-10-27-013Z.yml": 326,
+        ".playwright-mcp/page-2026-07-11T22-10-39-478Z.yml": 513,
+        "packages/frontend/src/index.css": 1,
+        "src/live-refresh.test.tsx": 231
+      },
+      "user_removed_per_file": {
+        "packages/frontend/src/index.css": 20
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 5,
+      "user_lines_removed": 0,
+      "agent_lines_added": 4772,
+      "agent_lines_removed": 20,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5
+      }
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 5,
+      "user_lines_removed": 0,
+      "agent_lines_added": 4826,
+      "agent_lines_removed": 20,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5
+      }
+    },
+    {
+      "checkpoint_number": 4,
+      "user_lines_added": 5,
+      "user_lines_removed": 0,
+      "agent_lines_added": 4826,
+      "agent_lines_removed": 20,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5
+      }
+    },
+    {
+      "checkpoint_number": 5,
+      "user_lines_added": 5,
+      "user_lines_removed": 0,
+      "agent_lines_added": 4826,
+      "agent_lines_removed": 20,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5
+      }
+    },
+    {
+      "checkpoint_number": 6,
+      "user_lines_added": 5,
+      "user_lines_removed": 0,
+      "agent_lines_added": 4826,
+      "agent_lines_removed": 20,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+/grill-with-docs Create a publishing pipeline for this project using Github Action. The project shall be installed using a shell script or powershell script. The bun project shall be compiled and published as an artifact in a release.
+
+---
+
+yes, write the DR
+
+---
+
+/to-prd
+
+---
+
+lgtm
+
+---
+
+/strategic-compact
