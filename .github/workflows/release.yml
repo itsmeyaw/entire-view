@@ -25,6 +25,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # The gate below runs the test suite, which reads this repo's own committed
+      # `entire` data from the local branch `entire/checkpoints/v1`. actions/checkout
+      # only fetches the tag ref, so materialize that branch too.
+      - name: Fetch entire checkpoint data
+        run: |
+          git fetch --depth 1 origin \
+            "+refs/heads/entire/checkpoints/v1:refs/heads/entire/checkpoints/v1" \
+            || echo "entire/checkpoints/v1 not available; fixture tests may skip"
+
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:

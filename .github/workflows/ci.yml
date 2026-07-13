@@ -18,6 +18,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # entire-view's tests read this repo's own committed `entire` data, which
+      # lives on the local branch `entire/checkpoints/v1`. actions/checkout only
+      # fetches the checked-out ref, so materialize that branch too (fail-soft:
+      # forks without the ref still run the rest of the suite).
+      - name: Fetch entire checkpoint data
+        run: |
+          git fetch --depth 1 origin \
+            "+refs/heads/entire/checkpoints/v1:refs/heads/entire/checkpoints/v1" \
+            || echo "entire/checkpoints/v1 not available; fixture tests may skip"
+
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
