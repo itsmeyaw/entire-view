@@ -535,3 +535,45 @@ main "$@"
 ```</result>
 <usage><subagent_tokens>33797</subagent_tokens><tool_uses>4</tool_uses><duration_ms>90301</duration_ms></usage>
 </task-notification>
+
+---
+
+<task-notification>
+<task-id>a6c05b89f33b7496e</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-itsmeyaw-projects-entire-view/4fa45701-96f1-4f9b-86b7-24d042234018/tasks/a6c05b89f33b7496e.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement #19 install.ps1" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Balanced (34/34 braces, 39/39 parens, 10/10 brackets), no smart-quote contamination. Hand-verification of the logic follows.
+
+## Summary
+
+Created `/Users/itsmeyaw/projects/entire-view/install.ps1` (204 lines). It confirms the frozen contract read from `.github/workflows/release.yml`: Windows asset `entire-view-&lt;version&gt;-windows-x64.zip` (exe at archive root), URL `https://github.com/itsmeyaw/entire-view/releases/download/&lt;tag&gt;/...`, install dir `%USERPROFILE%\.entire-view\bin`.
+
+**What it does, mapped to the issue's 7 requirements:**
+1. OS guard (`$IsWindows`, treating undefined as Windows for PS 5.1) + arch detection via `RuntimeInformation.OSArchitecture` with `$env:PROCESSOR_ARCHITECTURE` fallback. X64/AMD64 proceed; ARM64 fails with an explicit "no windows-arm64 build" message; anything else fails clearly.
+2. Version resolution: default `latest` queries `releases/latest` and reads `.tag_name`; `$env:ENTIRE_VIEW_VERSION` accepts `1.2.3` or `v1.2.3`. Two derived values: `$Tag` (always leading `v`, used in URL path) and `$Version` (never leading `v`, used in filename).
+3. Download via `Invoke-WebRequest -OutFile` to a GUID temp dir, extract via `Expand-Archive`, locate `entire-view.exe` recursively.
+4. Installs to `$env:USERPROFILE\.entire-view\bin\entire-view.exe` (creates dir, `-Force` overwrite).
+5. PATH hint only — shows a session `$env:Path` example and mentions the persistent option (`setx`/Environment Variables) without doing it. No registry/PATH mutation.
+6. Clear `throw` messages for unsupported OS/arch, download failure, extraction failure; temp cleanup in `finally`.
+7. `$ErrorActionPreference='Stop'`, try/finally temp cleanup, TLS 1.2 forced for PS 5.1, GitHub API `User-Agent` header.
+
+**Concrete example URLs (dry-run of the logic):**
+- `latest`, API tag `v1.4.0` → Tag `v1.4.0`, Version `1.4.0` → `https://github.com/itsmeyaw/entire-view/releases/download/v1.4.0/entire-view-1.4.0-windows-x64.zip`
+- `ENTIRE_VIEW_VERSION=1.2.3` → Tag `v1.2.3`, Version `1.2.3` → `.../download/v1.2.3/entire-view-1.2.3-windows-x64.zip`
+- `ENTIRE_VIEW_VERSION=v1.2.3` → normalized identically → `.../download/v1.2.3/entire-view-1.2.3-windows-x64.zip`
+
+**Parse-check:** `pwsh` is not installed on this macOS machine (`pwsh not found`), so no `Parser::ParseFile` run was possible. Hand-verification instead:
+- Delimiter balance is exact (script excluding the block comment: braces 34/34, parens 39/39, brackets 10/10).
+- No non-ASCII characters, so no smart-quote hazards.
+- Cmdlets used are all real: `Invoke-RestMethod`, `Invoke-WebRequest`, `Expand-Archive`, `Get-ChildItem`, `New-Item`, `Copy-Item`, `Remove-Item`, `Test-Path`, `Join-Path`, `Write-Host`, `Select-Object`.
+- Variable/escape syntax checked: the two backtick-escaped `Write-Host` lines render correctly — `$env:Path = "$env:Path;&lt;InstallDir&gt;"` (literal `$env:Path`, expanded install dir) and `&amp; "&lt;destPath&gt;" --version`.
+- `switch -Wildcard` patterns (`X64`/`AMD64`/`ARM64`) contain no wildcard metacharacters, so they match literally and are mutually exclusive; `default` handles the rest.
+
+I could not do a real end-to-end install (no published release, and not on Windows), but the download/extract/install path is standard and the URL/version logic is verified above.
+
+Only `install.ps1` was created; install.sh and the README were left untouched per file ownership.</result>
+<usage><subagent_tokens>33963</subagent_tokens><tool_uses>4</tool_uses><duration_ms>97035</duration_ms></usage>
+</task-notification>
