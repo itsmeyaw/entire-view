@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Compiled single-file binaries (#16): scripts/build-binary.ts writes here.
+dist-bin
+
 # Generated embed manifest (ADR 0004 / #14): emitted by
 # packages/frontend/scripts/embed-codegen.ts after `vite build`.
 packages/server/src/embed/manifest.generated.ts
