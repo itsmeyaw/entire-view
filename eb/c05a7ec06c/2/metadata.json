@@ -1,0 +1,114 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "ebc05a7ec06c",
+  "session_id": "c8a0855a-a5d9-4bcc-ac54-37ce61433cb2",
+  "strategy": "manual-commit",
+  "created_at": "2026-07-13T06:32:37.125528Z",
+  "branch": "feat/publishing-pipeline",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [
+    ".gitignore"
+  ],
+  "agent": "Claude Code",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "turn_id": "b3411b0f99e7",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 27802,
+    "cache_creation_tokens": 524737,
+    "cache_read_tokens": 21003032,
+    "output_tokens": 112091,
+    "api_call_count": 149
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-grill-with-docs-2026-07-11T19:31:53.944489Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "grill-with-docs"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "cea76ed71134",
+      "timestamp": "2026-07-11T19:31:53.944489Z",
+      "native": {
+        "command": "/grill-with-docs"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/grill-with-docs",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-07-13T06:32:37.035258Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 549,
+    "human_modified": 2,
+    "human_removed": 0,
+    "total_committed": 551,
+    "total_lines_changed": 551,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 2145,
+      "user_lines_removed": 255,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5,
+        ".playwright-mcp/page-2026-07-10T22-55-43-820Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T22-56-10-314Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T22-56-18-848Z.yml": 154,
+        ".playwright-mcp/page-2026-07-10T22-56-24-289Z.yml": 342,
+        ".playwright-mcp/page-2026-07-10T22-56-33-618Z.yml": 342,
+        ".playwright-mcp/page-2026-07-10T23-41-30-880Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T23-42-04-285Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T23-42-36-437Z.yml": 115,
+        ".playwright-mcp/page-2026-07-10T23-42-43-906Z.yml": 225,
+        ".playwright-mcp/page-2026-07-10T23-42-53-536Z.yml": 387,
+        "server/reader/sessions.test.ts": 89,
+        "server/reader/sessions.ts": 66,
+        "src/BranchDetail.tsx": 10,
+        "src/Dashboard.tsx": 61,
+        "src/DiffView.tsx": 4,
+        "src/SessionDetail.test.tsx": 8,
+        "src/SessionDetail.tsx": 30,
+        "src/live-refresh.test.tsx": 231
+      },
+      "user_removed_per_file": {
+        "lib/resume-command.test.ts": 47,
+        "lib/resume-command.ts": 54,
+        "server/reader/sessions.ts": 17,
+        "src/BranchDetail.tsx": 1,
+        "src/Dashboard.tsx": 12,
+        "src/DiffView.tsx": 6,
+        "src/SessionDetail.test.tsx": 26,
+        "src/SessionDetail.tsx": 92
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 5,
+      "user_lines_removed": 0,
+      "agent_lines_added": 2140,
+      "agent_lines_removed": 255,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5
+      }
+    }
+  ]
+}

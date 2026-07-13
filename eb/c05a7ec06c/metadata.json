@@ -3,8 +3,9 @@
   "checkpoint_id": "ebc05a7ec06c",
   "strategy": "manual-commit",
   "branch": "feat/publishing-pipeline",
-  "checkpoints_count": 8,
+  "checkpoints_count": 10,
   "files_touched": [
+    ".gitignore",
     "docs/adr/0004-embed-frontend-in-compiled-binary.md",
     "packages/server/src/bin.ts",
     "packages/server/src/cli.test.ts",
@@ -25,13 +26,20 @@
       "compact_transcript": "/eb/c05a7ec06c/1/transcript.jsonl",
       "content_hash": "/eb/c05a7ec06c/1/content_hash.txt",
       "prompt": "/eb/c05a7ec06c/1/prompt.txt"
+    },
+    {
+      "metadata": "/eb/c05a7ec06c/2/metadata.json",
+      "transcript": "/eb/c05a7ec06c/2/full.jsonl",
+      "compact_transcript": "/eb/c05a7ec06c/2/transcript.jsonl",
+      "content_hash": "/eb/c05a7ec06c/2/content_hash.txt",
+      "prompt": "/eb/c05a7ec06c/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 58605,
-    "cache_creation_tokens": 361521,
-    "cache_read_tokens": 4487624,
-    "output_tokens": 76854,
-    "api_call_count": 74
+    "input_tokens": 86407,
+    "cache_creation_tokens": 886258,
+    "cache_read_tokens": 25490656,
+    "output_tokens": 188945,
+    "api_call_count": 223
   }
 }

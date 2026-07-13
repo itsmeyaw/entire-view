@@ -1,0 +1,13 @@
+/grill-with-docs Retructure this project so it is a monorepo of lib, server, and frontend
+
+---
+
+Use zod for input only instead
+
+---
+
+1. Per-package @/* -> own src, cross-pkg via pkg name. 2. Plaan now, execute in a git worktree, and use subagents
+
+---
+
+push this main and the branch, and make a PR
