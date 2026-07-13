@@ -1,0 +1,78 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "dac353c199b4",
+  "session_id": "963143a2-b032-4def-9727-715530049acc",
+  "strategy": "manual-commit",
+  "created_at": "2026-07-13T09:39:01.350959Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "package.json",
+    "packages/frontend/package.json",
+    "packages/lib/package.json",
+    "packages/server/package.json"
+  ],
+  "agent": "Claude Code",
+  "model": "",
+  "turn_id": "14dba0a554b9",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 17644,
+    "cache_creation_tokens": 45805,
+    "cache_read_tokens": 1487428,
+    "output_tokens": 17012,
+    "api_call_count": 26
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-07-13T09:39:01.335526Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 0,
+    "human_modified": 4,
+    "human_removed": 0,
+    "total_committed": 0,
+    "total_lines_changed": 4,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 4777,
+      "user_lines_removed": 20,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/settings.local.json": 5,
+        ".playwright-mcp/page-2026-07-10T22-55-43-820Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T22-56-10-314Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T22-56-18-848Z.yml": 154,
+        ".playwright-mcp/page-2026-07-10T22-56-24-289Z.yml": 342,
+        ".playwright-mcp/page-2026-07-10T22-56-33-618Z.yml": 342,
+        ".playwright-mcp/page-2026-07-10T23-41-30-880Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T23-42-04-285Z.yml": 19,
+        ".playwright-mcp/page-2026-07-10T23-42-36-437Z.yml": 115,
+        ".playwright-mcp/page-2026-07-10T23-42-43-906Z.yml": 225,
+        ".playwright-mcp/page-2026-07-10T23-42-53-536Z.yml": 387,
+        ".playwright-mcp/page-2026-07-11T22-03-58-798Z.yml": 15,
+        ".playwright-mcp/page-2026-07-11T22-04-05-544Z.yml": 151,
+        ".playwright-mcp/page-2026-07-11T22-04-09-186Z.yml": 237,
+        ".playwright-mcp/page-2026-07-11T22-07-24-519Z.yml": 15,
+        ".playwright-mcp/page-2026-07-11T22-07-34-422Z.yml": 154,
+        ".playwright-mcp/page-2026-07-11T22-07-37-705Z.yml": 240,
+        ".playwright-mcp/page-2026-07-11T22-07-40-852Z.yml": 326,
+        ".playwright-mcp/page-2026-07-11T22-08-04-017Z.yml": 513,
+        ".playwright-mcp/page-2026-07-11T22-10-14-556Z.yml": 15,
+        ".playwright-mcp/page-2026-07-11T22-10-18-312Z.yml": 154,
+        ".playwright-mcp/page-2026-07-11T22-10-22-542Z.yml": 240,
+        ".playwright-mcp/page-2026-07-11T22-10-27-013Z.yml": 326,
+        ".playwright-mcp/page-2026-07-11T22-10-39-478Z.yml": 513,
+        "packages/frontend/src/index.css": 1,
+        "src/live-refresh.test.tsx": 231
+      },
+      "user_removed_per_file": {
+        "packages/frontend/src/index.css": 20
+      }
+    }
+  ]
+}
