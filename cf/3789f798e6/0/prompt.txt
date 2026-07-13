@@ -585,3 +585,7 @@ make the pr
 ---
 
 There is failing pipeline for the pr
+
+---
+
+The pipeline for main branch is failing. Fix it.
