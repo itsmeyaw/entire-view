@@ -117,3 +117,56 @@ jobs:
 Note: The `src/` directory is an untracked local artifact not part of the repo's committed tree, so it would not exist in a fresh CI checkout — the `../test-setup` module error would not occur in CI. However, the `packages/frontend/src/Dashboard.test.tsx` `act(...)` failure is in tracked code and would cause the `bun test` step to fail in CI as currently written. I did not modify it (outside my ownership) — flagging it so the owner of that test can address it, otherwise the CI workflow's test step will go red.</result>
 <usage><subagent_tokens>28615</subagent_tokens><tool_uses>7</tool_uses><duration_ms>50810</duration_ms></usage>
 </task-notification>
+
+---
+
+<task-notification>
+<task-id>acfbda104ed204a66</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-itsmeyaw-projects-entire-view/4fa45701-96f1-4f9b-86b7-24d042234018/tasks/acfbda104ed204a66.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement #14 embed manifest" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All green with no generated manifest present. Issue #14 is complete.
+
+## Summary
+
+Implemented embedding the built frontend into the compiled binary via a generated asset manifest (ADR 0004), split into pure/testable logic and thin codegen glue.
+
+### For later agents (build script, #16)
+
+- **Exact codegen command** (run from repo root, AFTER `bun run --cwd packages/frontend build`):
+  ```
+  bun run packages/frontend/scripts/embed-codegen.ts
+  ```
+- **Exact generated file path** (gitignored):
+  ```
+  packages/server/src/embed/manifest.generated.ts
+  ```
+
+### What was built
+
+- `packages/server/src/embed/asset-map.ts` — PURE mapping logic, no `{type:"file"}` imports: `buildRequestPathMap(distDir)` (recursive dist walk → request-path→dist-relative table, generic over hashed/nested filenames), `buildAssetTable`, `resolveEmbeddedAsset` (exact match + SPA `index.html` fallback for root/extensionless routes, `undefined` for missing asset requests so they 404), and `contentTypeFor`.
+- `packages/server/src/embed/asset-map.test.ts` — 20 assertions over a temp fixture dist (root `index.html`, nested + deeply-nested hashed `assets/`), covering resolution, content-type inference, SPA fallback, and missing-asset 404.
+- `packages/frontend/scripts/embed-codegen.ts` — the ONLY place emitting `{ type: "file" }` imports; sorts entries for deterministic output; imports reference built assets under `packages/frontend/dist` via relative specifiers from the generated file.
+- `packages/server/src/server.ts` — edited: added `loadEmbedManifest()` and wired manifest-aware serving into `createServer`, keeping disk fallback + explicit-webRoot behavior 100% intact.
+- `.gitignore` — added the generated manifest path.
+
+### Runtime detection mechanism
+
+`createServer` builds `embedTablePromise` once: if an explicit `options.webRoot` is passed (tests/dev), it resolves to `undefined` (skips the manifest, guaranteeing the disk path is exercised exactly as before). Otherwise it calls `loadEmbedManifest()`, which does a `try/catch` dynamic `import("./embed/manifest.generated.ts")` and returns `undefined` if the module is absent or empty. The fetch handler awaits the cached promise; when a table is present it serves embedded assets (with SPA fallback) and 404s missing assets, otherwise falls through to the existing disk-based serving.
+
+### How tsc stays green without the generated file
+
+The dynamic `import` uses a **literal specifier** (so `bun build --compile` follows the edge and bundles the `{type:"file"}` assets) prefixed with `// @ts-ignore optional generated module`. I verified: `@ts-ignore` suppresses the TS2307 "cannot find module" when the file is absent, and is a harmless no-op when it exists. `server.ts` is the import site (already in bin.ts's graph), so I did not touch bin.ts/cli.ts/version.ts.
+
+### Verification results
+
+- `bun test packages/server/src/embed/ packages/server/src/server.test.ts`: **20 pass, 0 fail** (existing `createServer (HTTP smoke)` test passes with no manifest present).
+- `tsc -p packages/server/tsconfig.json`: exit 0 (no generated file).
+- `oxlint packages/server/src`: exit 0.
+- End-to-end: ran `vite build` → codegen (14 embedded assets, imports referencing hashed dist assets) → `bun build --compile packages/server/src/bin.ts` → ran the binary from an unrelated temp git repo. Root served HTML (`&lt;div id="root"&gt;`, `text/html`), `/assets/index-*.js` served with `text/javascript`, `/branch/main` fell back to HTML, missing asset returned 404. Then cleaned up: no `manifest.generated.ts` and no committed `dist/` remain (both gitignored; `git check-ignore` confirmed the manifest path is ignored).
+
+Note: git status shows modifications to `bin.ts`, `cli.ts`, `version.ts` — those belong to other agents in the epic, not this task; I did not edit them.</result>
+<usage><subagent_tokens>63013</subagent_tokens><tool_uses>38</tool_uses><duration_ms>709845</duration_ms></usage>
+</task-notification>
