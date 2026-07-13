@@ -17,22 +17,32 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # Full history + all branches so the local branches the reader needs
+          # (see the materialize step below) can be created from origin/* with
+          # the trailer history intact — a shallow checkout lacks it.
+          fetch-depth: 0
 
-      # entire-view's tests read this repo's own committed `entire` data. Two
-      # local branches must exist for the "real fixture (this repo)" tests:
-      #   * entire/checkpoints/v1 — the committed checkpoint metadata (tip tree
-      #     holds everything, so depth 1 is enough), and
+      # entire-view's tests read this repo's own committed `entire` data, which
+      # needs two LOCAL branches the checkout may not leave in place:
+      #   * entire/checkpoints/v1 — the committed checkpoint metadata, and
       #   * main — whose history carries the `Entire-Checkpoint` trailer commits
-      #     the reader walks (needs full history, not the shallow PR checkout).
-      # actions/checkout leaves a PR on a detached merge commit with neither, so
-      # fetch both (fail-soft: forks without the refs still run the rest).
-      - name: Fetch entire checkpoint data
+      #     the reader walks.
+      # A PR checks out a detached merge commit (no local main); a push to main
+      # has main already checked out (git refuses to fetch into it). Create the
+      # branches from the origin/* refs, skipping whichever one is checked out.
+      - name: Materialize entire checkpoint branches
         run: |
-          git fetch --depth 1 origin \
-            "+refs/heads/entire/checkpoints/v1:refs/heads/entire/checkpoints/v1" \
-            || echo "entire/checkpoints/v1 not available; fixture tests may skip"
-          git fetch origin "+refs/heads/main:refs/heads/main" \
-            || echo "main not available; fixture tests may skip"
+          for b in entire/checkpoints/v1 main; do
+            if [ "$(git branch --show-current)" = "$b" ]; then
+              echo "$b is checked out; leaving as-is"
+            elif git show-ref -q --verify "refs/remotes/origin/$b"; then
+              git branch -f "$b" "origin/$b"
+              echo "materialized $b from origin/$b"
+            else
+              echo "origin/$b not available; fixture tests may skip"
+            fi
+          done
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2

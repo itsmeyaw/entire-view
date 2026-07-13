@@ -24,19 +24,28 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # Full history + all branches so the local branches the reader needs
+          # (see the materialize step below) carry the trailer history intact.
+          fetch-depth: 0
 
       # The gate below runs the test suite, which reads this repo's own committed
-      # `entire` data. It needs two local branches actions/checkout doesn't
-      # create for a tag build: entire/checkpoints/v1 (committed checkpoint
-      # metadata; depth 1 suffices) and main (its history carries the
-      # `Entire-Checkpoint` trailer commits the reader walks; needs full depth).
-      - name: Fetch entire checkpoint data
+      # `entire` data via two LOCAL branches: entire/checkpoints/v1 (committed
+      # checkpoint metadata) and main (its history carries the `Entire-Checkpoint`
+      # trailer commits the reader walks). A tag build checks out a detached tag
+      # commit, so create both from the origin/* refs.
+      - name: Materialize entire checkpoint branches
         run: |
-          git fetch --depth 1 origin \
-            "+refs/heads/entire/checkpoints/v1:refs/heads/entire/checkpoints/v1" \
-            || echo "entire/checkpoints/v1 not available; fixture tests may skip"
-          git fetch origin "+refs/heads/main:refs/heads/main" \
-            || echo "main not available; fixture tests may skip"
+          for b in entire/checkpoints/v1 main; do
+            if [ "$(git branch --show-current)" = "$b" ]; then
+              echo "$b is checked out; leaving as-is"
+            elif git show-ref -q --verify "refs/remotes/origin/$b"; then
+              git branch -f "$b" "origin/$b"
+              echo "materialized $b from origin/$b"
+            else
+              echo "origin/$b not available; fixture tests may skip"
+            fi
+          done
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
