@@ -22,5 +22,9 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  "exclude": ["**/*.test.ts"]
+  // The generated embed manifest (ADR 0004 / #14) uses Bun's `{ type: "file" }`
+  // asset imports, which only `bun build --compile` resolves — `tsc` cannot, and
+  // is not meant to. It is codegen output, not hand-authored source, so exclude
+  // it from type-checking (server.ts loads it via a guarded dynamic import).
+  "exclude": ["**/*.test.ts", "src/embed/manifest.generated.ts"]
 }
