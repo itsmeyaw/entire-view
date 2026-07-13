@@ -581,3 +581,7 @@ Only `install.ps1` was created; install.sh and the README were left untouched pe
 ---
 
 make the pr
+
+---
+
+There is failing pipeline for the pr
