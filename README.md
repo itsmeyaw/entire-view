@@ -35,7 +35,51 @@ from git and `.git` files, so it has **no dependency on the `entire` binary**.
 
 ---
 
+## Install
+
+Install a released, self-contained binary with a single command — no Bun, no
+build step. The installer detects your OS and architecture, downloads the
+matching binary from the latest [GitHub Release](https://github.com/itsmeyaw/entire-view/releases),
+and places it in `~/.entire-view/bin`. It prints a PATH hint rather than editing
+your shell config.
+
+**macOS / Linux** (`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/itsmeyaw/entire-view/main/install.sh | sh
+```
+
+**Windows** (`windows-x64`):
+
+```powershell
+irm https://raw.githubusercontent.com/itsmeyaw/entire-view/main/install.ps1 | iex
+```
+
+Once `~/.entire-view/bin` is on your `PATH`, run `entire-view` from inside any
+git repository. Check the installed version with `entire-view --version`.
+
+### Pin a specific version
+
+By default the installer fetches the `latest` release. To install a specific
+release instead, set the `ENTIRE_VIEW_VERSION` environment variable (a leading
+`v` is optional):
+
+```sh
+# macOS / Linux
+ENTIRE_VIEW_VERSION=1.2.3 curl -fsSL https://raw.githubusercontent.com/itsmeyaw/entire-view/main/install.sh | sh
+```
+
+```powershell
+# Windows
+$env:ENTIRE_VIEW_VERSION = "1.2.3"; irm https://raw.githubusercontent.com/itsmeyaw/entire-view/main/install.ps1 | iex
+```
+
+---
+
 ## Getting Started
+
+The steps below build and run entire-view **from source** — for developing
+entire-view itself. To just use the tool, see [Install](#install) above.
 
 ### Prerequisites
 
