@@ -11,6 +11,16 @@
 
 import { run } from "@/cli";
 
+const versionRequested = process.argv
+  .slice(2)
+  .some((arg) => arg === "--version" || arg === "-v");
+
+if (versionRequested) {
+  const result = await run({ versionRequested: true });
+  console.log(result.version);
+  process.exit(0);
+}
+
 const result = await run();
 
 if (result.exitCode !== 0 || result.server === undefined) {

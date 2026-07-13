@@ -10,6 +10,7 @@
     "dev:server": "bun run --cwd packages/server dev",
     "dev:frontend": "bun run --cwd packages/frontend dev",
     "build": "bun run typecheck && bun run --cwd packages/frontend build",
+    "build:binary": "bun run scripts/build-binary.ts",
     "start": "bun run --cwd packages/server start",
     "typecheck": "tsc -p packages/lib/tsconfig.json && tsc -p packages/server/tsconfig.json && tsc -p packages/frontend/tsconfig.json",
     "lint": "oxlint",
