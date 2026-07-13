@@ -1,0 +1,172 @@
+Fan out subagents to implement issues 12-20
+
+---
+
+<task-notification>
+<task-id>adc8875c430892df7</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-itsmeyaw-projects-entire-view/4fa45701-96f1-4f9b-86b7-24d042234018/tasks/adc8875c430892df7.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement #13 version flag" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All checks pass. Task complete.
+
+## Summary
+
+Implemented issue #13 (`--version` flag through the CLI core). All four owned files edited/created, contract followed exactly.
+
+### Final content decisions
+
+**`packages/server/src/version.ts`** (created) — matches frozen contract:
+- `declare const __ENTIRE_VIEW_VERSION__: string | undefined;`
+- `getVersion()` returns `__ENTIRE_VIEW_VERSION__` when `typeof ... !== "undefined"`, else the fallback.
+- Fallback exported as a named const `DEV_VERSION = "0.0.0-dev"` (used inside `getVersion`) for a single source of truth. The returned string is exactly `0.0.0-dev`.
+
+**`RunOptions`** gained `versionRequested?: boolean` with a doc comment. **`RunResult`** gained `version?: string`.
+
+**`run()`** — early return at the very top before any cwd/git/server work:
+```ts
+if (options.versionRequested === true) {
+  return { exitCode: 0, version: getVersion() };
+}
+```
+No `createServer`, no `resolveRepoRoot` on the version path.
+
+**`bin.ts`** parses argv via `process.argv.slice(2).some(arg =&gt; arg === "--version" || arg === "-v")`. When set: `run({ versionRequested: true })`, `console.log(result.version)`, `process.exit(0)`. Otherwise the original behavior is untouched.
+
+**`cli.test.ts`** — added a `describe("when a version is requested")` block with two tests: (1) version present, exitCode 0, server undefined; (2) even with a bogus cwd it succeeds with no server and no error (proves git/repo isn't touched). Did not unit-test bin.ts.
+
+### Verification output
+- `bun test packages/server/src/cli.test.ts`: **5 pass, 0 fail**, 14 expect() calls.
+- Type check: `bunx tsc -p packages/server/tsconfig.json` → exit 0 (plain `tsc` isn't on PATH; used `bunx`).
+- `bunx oxlint` on the three source files → exit 0.
+- `bun packages/server/src/bin.ts --version` → prints `0.0.0-dev`, exit 0.
+
+### Deviations from contract
+None. One minor addition beyond the letter of the contract: I factored the fallback into an exported `DEV_VERSION` const rather than inlining the literal, but `getVersion()` still returns exactly `"0.0.0-dev"` as required.</result>
+<usage><subagent_tokens>32046</subagent_tokens><tool_uses>13</tool_uses><duration_ms>59457</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>aa360c3debe17a49e</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-itsmeyaw-projects-entire-view/4fa45701-96f1-4f9b-86b7-24d042234018/tasks/aa360c3debe17a49e.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement #15 CI workflow" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Done. Summary below.
+
+## Created file
+`/Users/itsmeyaw/projects/entire-view/.github/workflows/ci.yml` (only file created, per ownership).
+
+## Full ci.yml content
+```yaml
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Typecheck, test, and lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun test
+
+      - name: Lint
+        run: bun run lint
+```
+
+## Action versions used
+- `actions/checkout@v4`
+- `oven-sh/setup-bun@v2` with `bun-version: 1.3.14`
+
+## Verification results
+- YAML: `YAML_OK` (parses cleanly via python3 yaml.safe_load).
+- `bun run typecheck`: PASS (exit 0).
+- `bun run lint`: PASS (exit 0) — 2 non-fatal warnings only (`react(only-export-components)` in `button.tsx` and `badge.tsx`); oxlint exits 0, so CI stays green.
+- `bun test`: FAIL (exit 1) — but the failure is NOT from tracked code. It originates from an untracked stray file `/Users/itsmeyaw/projects/entire-view/src/live-refresh.test.tsx` (git status: `?? src/`, outside my file ownership). Verbatim failures:
+  - `error: Cannot find module '../test-setup' from '/Users/itsmeyaw/projects/entire-view/src/live-refresh.test.tsx'`
+  - `packages/frontend/src/Dashboard.test.tsx`: `1 fail` with "An update to Dashboard inside a test was not wrapped in act(...)".
+  - Totals: `201 pass, 1 fail, 1 error` across 23 files.
+
+Note: The `src/` directory is an untracked local artifact not part of the repo's committed tree, so it would not exist in a fresh CI checkout — the `../test-setup` module error would not occur in CI. However, the `packages/frontend/src/Dashboard.test.tsx` `act(...)` failure is in tracked code and would cause the `bun test` step to fail in CI as currently written. I did not modify it (outside my ownership) — flagging it so the owner of that test can address it, otherwise the CI workflow's test step will go red.</result>
+<usage><subagent_tokens>28615</subagent_tokens><tool_uses>7</tool_uses><duration_ms>50810</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>acfbda104ed204a66</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-itsmeyaw-projects-entire-view/4fa45701-96f1-4f9b-86b7-24d042234018/tasks/acfbda104ed204a66.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement #14 embed manifest" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>All green with no generated manifest present. Issue #14 is complete.
+
+## Summary
+
+Implemented embedding the built frontend into the compiled binary via a generated asset manifest (ADR 0004), split into pure/testable logic and thin codegen glue.
+
+### For later agents (build script, #16)
+
+- **Exact codegen command** (run from repo root, AFTER `bun run --cwd packages/frontend build`):
+  ```
+  bun run packages/frontend/scripts/embed-codegen.ts
+  ```
+- **Exact generated file path** (gitignored):
+  ```
+  packages/server/src/embed/manifest.generated.ts
+  ```
+
+### What was built
+
+- `packages/server/src/embed/asset-map.ts` — PURE mapping logic, no `{type:"file"}` imports: `buildRequestPathMap(distDir)` (recursive dist walk → request-path→dist-relative table, generic over hashed/nested filenames), `buildAssetTable`, `resolveEmbeddedAsset` (exact match + SPA `index.html` fallback for root/extensionless routes, `undefined` for missing asset requests so they 404), and `contentTypeFor`.
+- `packages/server/src/embed/asset-map.test.ts` — 20 assertions over a temp fixture dist (root `index.html`, nested + deeply-nested hashed `assets/`), covering resolution, content-type inference, SPA fallback, and missing-asset 404.
+- `packages/frontend/scripts/embed-codegen.ts` — the ONLY place emitting `{ type: "file" }` imports; sorts entries for deterministic output; imports reference built assets under `packages/frontend/dist` via relative specifiers from the generated file.
+- `packages/server/src/server.ts` — edited: added `loadEmbedManifest()` and wired manifest-aware serving into `createServer`, keeping disk fallback + explicit-webRoot behavior 100% intact.
+- `.gitignore` — added the generated manifest path.
+
+### Runtime detection mechanism
+
+`createServer` builds `embedTablePromise` once: if an explicit `options.webRoot` is passed (tests/dev), it resolves to `undefined` (skips the manifest, guaranteeing the disk path is exercised exactly as before). Otherwise it calls `loadEmbedManifest()`, which does a `try/catch` dynamic `import("./embed/manifest.generated.ts")` and returns `undefined` if the module is absent or empty. The fetch handler awaits the cached promise; when a table is present it serves embedded assets (with SPA fallback) and 404s missing assets, otherwise falls through to the existing disk-based serving.
+
+### How tsc stays green without the generated file
+
+The dynamic `import` uses a **literal specifier** (so `bun build --compile` follows the edge and bundles the `{type:"file"}` assets) prefixed with `// @ts-ignore optional generated module`. I verified: `@ts-ignore` suppresses the TS2307 "cannot find module" when the file is absent, and is a harmless no-op when it exists. `server.ts` is the import site (already in bin.ts's graph), so I did not touch bin.ts/cli.ts/version.ts.
+
+### Verification results
+
+- `bun test packages/server/src/embed/ packages/server/src/server.test.ts`: **20 pass, 0 fail** (existing `createServer (HTTP smoke)` test passes with no manifest present).
+- `tsc -p packages/server/tsconfig.json`: exit 0 (no generated file).
+- `oxlint packages/server/src`: exit 0.
+- End-to-end: ran `vite build` → codegen (14 embedded assets, imports referencing hashed dist assets) → `bun build --compile packages/server/src/bin.ts` → ran the binary from an unrelated temp git repo. Root served HTML (`&lt;div id="root"&gt;`, `text/html`), `/assets/index-*.js` served with `text/javascript`, `/branch/main` fell back to HTML, missing asset returned 404. Then cleaned up: no `manifest.generated.ts` and no committed `dist/` remain (both gitignored; `git check-ignore` confirmed the manifest path is ignored).
+
+Note: git status shows modifications to `bin.ts`, `cli.ts`, `version.ts` — those belong to other agents in the epic, not this task; I did not edit them.</result>
+<usage><subagent_tokens>63013</subagent_tokens><tool_uses>38</tool_uses><duration_ms>709845</duration_ms></usage>
+</task-notification>
