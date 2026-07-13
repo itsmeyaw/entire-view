@@ -22,6 +22,11 @@ import type { Server } from "bun";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "./router";
 import type { Context } from "./trpc";
+import {
+  buildAssetTable,
+  resolveEmbeddedAsset,
+  type EmbeddedAsset,
+} from "./embed/asset-map";
 
 /** Options for {@link createServer}. */
 export interface CreateServerOptions {
@@ -92,6 +97,37 @@ function resolveWebRoot(explicit?: string): string {
 }
 
 /**
+ * Attempt to load the OPTIONAL generated embed manifest (ADR 0004 / #14).
+ *
+ * The manifest is emitted by `packages/frontend/scripts/embed-codegen.ts` at
+ * `./embed/manifest.generated.ts`; it is gitignored and absent in dev, tests,
+ * and typecheck. Loading it here (a) keeps this file — already in `bin.ts`'s
+ * import graph — as the site that references it, so `bun build --compile`
+ * follows the `{ type: "file" }` imports and bundles the assets; and (b) lets
+ * the server serve embedded assets from the compiled binary.
+ *
+ * The specifier is a LITERAL string so `--compile` bundles the module, but it is
+ * wrapped in try/catch and `@ts-ignore`d so the runtime falls back gracefully
+ * and `tsc` stays green when the generated file does not exist.
+ *
+ * @returns a resolved asset table, or `undefined` when no manifest is present.
+ */
+async function loadEmbedManifest(): Promise<
+  ReadonlyMap<string, EmbeddedAsset<string>> | undefined
+> {
+  try {
+    // @ts-ignore optional generated module — absent in dev/tests/typecheck.
+    const mod = await import("./embed/manifest.generated.ts");
+    const entries = (mod as { manifestEntries?: (readonly [string, string])[] })
+      .manifestEntries;
+    if (!entries || entries.length === 0) return undefined;
+    return buildAssetTable(entries);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Create and start an entire-view server bound to localhost.
  *
  * @returns the running server plus its resolved hostname/port/url.
@@ -100,6 +136,15 @@ export function createServer(options: CreateServerOptions): EntireViewServer {
   const { repoDir, port = 0 } = options;
   const webRoot = resolveWebRoot(options.webRoot);
   const indexHtml = join(webRoot, "index.html");
+
+  // Detect the embedded frontend once, lazily. When an explicit `webRoot` is
+  // passed (tests, dev) we DELIBERATELY skip the embed manifest so the disk
+  // path is exercised exactly as before. Otherwise we attempt the optional
+  // generated manifest and cache the resolved table (or `undefined`) as a
+  // promise the fetch handler awaits.
+  const embedTablePromise: Promise<
+    ReadonlyMap<string, EmbeddedAsset<string>> | undefined
+  > = options.webRoot ? Promise.resolve(undefined) : loadEmbedManifest();
 
   // Editor launch is injectable; the default fire-and-forgets a detached
   // process so the request doesn't block on the editor. It NEVER touches git or
@@ -128,6 +173,21 @@ export function createServer(options: CreateServerOptions): EntireViewServer {
           router: appRouter,
           createContext,
         });
+      }
+
+      // Embedded frontend (compiled binary): serve from the generated manifest
+      // when present, with SPA fallback. Falls through to the disk path below
+      // when no manifest was loaded (dev / tests / explicit webRoot).
+      const embedTable = await embedTablePromise;
+      if (embedTable) {
+        const asset = resolveEmbeddedAsset(embedTable, pathname);
+        if (asset) {
+          return new Response(Bun.file(asset.source), {
+            headers: { "content-type": asset.contentType },
+          });
+        }
+        // A missing asset request (has an extension) — 404 rather than HTML.
+        return new Response("Not Found", { status: 404 });
       }
 
       // Static asset serving. Never allow path traversal outside webRoot.

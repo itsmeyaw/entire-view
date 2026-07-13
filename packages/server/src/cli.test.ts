@@ -60,4 +60,28 @@ describe("run (CLI entry)", () => {
       }
     });
   });
+
+  describe("when a version is requested", () => {
+    test("returns the version with exit code 0 and no server", async () => {
+      const result = await run({ versionRequested: true });
+
+      expect(result.exitCode).toBe(0);
+      expect(result.version).toBeDefined();
+      expect(result.version).toMatch(/\S/);
+      expect(result.server).toBeUndefined();
+    });
+
+    test("does not start a server even outside a git repository", async () => {
+      // A version request must not touch the repo/git, so an invalid cwd is
+      // irrelevant: it still succeeds without a server.
+      const result = await run({
+        cwd: "/nonexistent-path-for-version-check",
+        versionRequested: true,
+      });
+
+      expect(result.exitCode).toBe(0);
+      expect(result.server).toBeUndefined();
+      expect(result.error).toBeUndefined();
+    });
+  });
 });

@@ -10,12 +10,18 @@
 
 import { resolveRepoRoot } from "@/reader";
 import { createServer, type EntireViewServer } from "./server";
+import { getVersion } from "./version";
 
 export interface RunOptions {
   /** Directory to run in (defaults to `process.cwd()`). */
   cwd?: string;
   /** Port to bind (defaults to 4517; use 0 for an ephemeral port in tests). */
   port?: number;
+  /**
+   * Report the version instead of starting a server. When true, `run()`
+   * returns the version and exits early without touching the repo/git.
+   */
+  versionRequested?: boolean;
 }
 
 export interface RunResult {
@@ -25,6 +31,8 @@ export interface RunResult {
   server?: EntireViewServer;
   /** A human-readable error message, present only on failure. */
   error?: string;
+  /** The released version, present only for a version request. */
+  version?: string;
 }
 
 /** Default port for the dev/prod server (arbitrary, memorable, unprivileged). */
@@ -35,6 +43,10 @@ export const DEFAULT_PORT = 4517;
  * returns a structured result for the caller (and tests) to act on.
  */
 export async function run(options: RunOptions = {}): Promise<RunResult> {
+  if (options.versionRequested === true) {
+    return { exitCode: 0, version: getVersion() };
+  }
+
   const cwd = options.cwd ?? process.cwd();
   const port = options.port ?? DEFAULT_PORT;
 
