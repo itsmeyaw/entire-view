@@ -1,0 +1,24 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "06f22ad1d516",
+  "strategy": "manual-commit",
+  "branch": "feat/publishing-pipeline",
+  "checkpoints_count": 2,
+  "files_touched": null,
+  "sessions": [
+    {
+      "metadata": "/06/f22ad1d516/0/metadata.json",
+      "transcript": "/06/f22ad1d516/0/full.jsonl",
+      "compact_transcript": "/06/f22ad1d516/0/transcript.jsonl",
+      "content_hash": "/06/f22ad1d516/0/content_hash.txt",
+      "prompt": "/06/f22ad1d516/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 18274,
+    "cache_creation_tokens": 425631,
+    "cache_read_tokens": 11153335,
+    "output_tokens": 89644,
+    "api_call_count": 113
+  }
+}
