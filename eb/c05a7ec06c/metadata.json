@@ -1,0 +1,29 @@
+{
+  "cli_version": "0.8.42",
+  "checkpoint_id": "ebc05a7ec06c",
+  "strategy": "manual-commit",
+  "branch": "feat/publishing-pipeline",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "packages/server/src/bin.ts",
+    "packages/server/src/cli.test.ts",
+    "packages/server/src/cli.ts",
+    "packages/server/src/version.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/eb/c05a7ec06c/0/metadata.json",
+      "transcript": "/eb/c05a7ec06c/0/full.jsonl",
+      "compact_transcript": "/eb/c05a7ec06c/0/transcript.jsonl",
+      "content_hash": "/eb/c05a7ec06c/0/content_hash.txt",
+      "prompt": "/eb/c05a7ec06c/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 17362,
+    "cache_creation_tokens": 226953,
+    "cache_read_tokens": 2821639,
+    "output_tokens": 49975,
+    "api_call_count": 44
+  }
+}
