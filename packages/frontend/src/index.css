@@ -82,27 +82,8 @@
 
 body {
   margin: 0;
-  /* A faint blueprint grid + a lime glow bleeding from the top — atmosphere,
-     not noise. Fixed so it never scrolls with content. */
+  /* Solid canvas — the flat shadcn look, no gradient glow or blueprint grid. */
   background-color: var(--background);
-  background-image:
-    radial-gradient(
-      120% 80% at 15% -10%,
-      color-mix(in oklch, var(--live) 12%, transparent) 0%,
-      transparent 55%
-    ),
-    linear-gradient(
-      to right,
-      color-mix(in oklch, var(--foreground) 4%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in oklch, var(--foreground) 4%, transparent) 1px,
-      transparent 1px
-    );
-  background-size: 100% 100%, 34px 34px, 34px 34px;
-  background-attachment: fixed;
 }
 
 @theme inline {
