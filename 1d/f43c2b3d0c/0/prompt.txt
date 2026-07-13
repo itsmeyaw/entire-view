@@ -170,3 +170,59 @@ The dynamic `import` uses a **literal specifier** (so `bun build --compile` foll
 Note: git status shows modifications to `bin.ts`, `cli.ts`, `version.ts` — those belong to other agents in the epic, not this task; I did not edit them.</result>
 <usage><subagent_tokens>63013</subagent_tokens><tool_uses>38</tool_uses><duration_ms>709845</duration_ms></usage>
 </task-notification>
+
+---
+
+<task-notification>
+<task-id>a9310e420ca5467ac</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-itsmeyaw-projects-entire-view/4fa45701-96f1-4f9b-86b7-24d042234018/tasks/a9310e420ca5467ac.output</output-file>
+<status>completed</status>
+<summary>Agent "Implement #16 build script" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Everything works. `dist-bin/` is gitignored (does not appear in `git status`); only my intended changes (`.gitignore`, `package.json`, `scripts/`) show up.
+
+## Summary
+
+Implemented issue #16: a parameterized cross-compile build script producing self-contained native `entire-view` binaries.
+
+### Files
+- CREATED `/Users/itsmeyaw/projects/entire-view/scripts/build-binary.ts` (the build script)
+- EDITED `/Users/itsmeyaw/projects/entire-view/.gitignore` — added `dist-bin`
+- EDITED `/Users/itsmeyaw/projects/entire-view/package.json` — added `"build:binary": "bun run scripts/build-binary.ts"`
+
+### Invocation syntax (frozen — #17 can call verbatim)
+```
+bun run scripts/build-binary.ts [--target &lt;platform|all&gt;] [--version &lt;v&gt;] [--skip-frontend]
+# or: bun run build:binary -- [same flags]
+```
+Flags:
+- `--target, -t &lt;platform|all&gt;` — platform to build; repeatable; a bare positional platform name also works. `all` or omitted = all five.
+- `--version, -v &lt;v&gt;` — version to inject; falls back to `ENTIRE_VIEW_VERSION` env, then `0.0.0-dev`.
+- `--skip-frontend` — skip `vite build` + embed codegen (caller already produced `dist/` + manifest; errors if `dist/index.html` is missing).
+- `--help, -h` — usage.
+
+The script runs frontend build + embed codegen exactly ONCE per invocation (before any compile), then compiles each requested target. It wipes `dist-bin/` at the start of every run so stale binaries never linger.
+
+### FROZEN target → platform mapping
+| platform (asset name) | bun `--target` | output binary |
+|---|---|---|
+| `darwin-arm64` | `bun-darwin-arm64` | `dist-bin/darwin-arm64/entire-view` |
+| `darwin-x64` | `bun-darwin-x64` | `dist-bin/darwin-x64/entire-view` |
+| `linux-x64` | `bun-linux-x64` | `dist-bin/linux-x64/entire-view` |
+| `linux-arm64` | `bun-linux-arm64` | `dist-bin/linux-arm64/entire-view` |
+| `windows-x64` | `bun-windows-x64` | `dist-bin/windows-x64/entire-view.exe` |
+
+Output layout: `dist-bin/&lt;platform&gt;/entire-view[.exe]` at repo root. Binary name is `entire-view` on all platforms except `windows-x64` (`entire-view.exe`).
+
+### Verification (acceptance met)
+- `bunx oxlint scripts/` → exit 0 (clean).
+- Built all 5 targets end-to-end with `--version 9.9.9-test`: all compiled without error. `file` confirms correct arches: Mach-O arm64/x86_64, ELF aarch64/x86-64, PE32+ Windows console exe.
+- Ran the native `darwin-arm64` binary:
+  - `entire-view --version` → `9.9.9-test` (exit 0) — proves the `--define` version injection flows through the compiled binary.
+  - Booted inside a temp `git init` repo → printed `entire-view is running at http://127.0.0.1:4517/`; `curl` returned HTTP 200 serving the embedded frontend HTML (`&lt;!doctype html&gt;...`), confirming the embed pipeline (vite build → embed codegen → compile) is baked into the binary.
+- `git check-ignore dist-bin` confirms binaries are gitignored; nothing under `dist-bin/` is staged.
+
+Note: `linux-x64` cross-compiled successfully on this darwin machine (the acceptance target). Since it can't be executed on darwin, boot+version were proven on the native `darwin-arm64` build, which exercises the identical code path and injection mechanism.</result>
+<usage><subagent_tokens>45829</subagent_tokens><tool_uses>20</tool_uses><duration_ms>130193</duration_ms></usage>
+</task-notification>
