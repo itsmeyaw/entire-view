@@ -26,13 +26,17 @@ jobs:
         uses: actions/checkout@v4
 
       # The gate below runs the test suite, which reads this repo's own committed
-      # `entire` data from the local branch `entire/checkpoints/v1`. actions/checkout
-      # only fetches the tag ref, so materialize that branch too.
+      # `entire` data. It needs two local branches actions/checkout doesn't
+      # create for a tag build: entire/checkpoints/v1 (committed checkpoint
+      # metadata; depth 1 suffices) and main (its history carries the
+      # `Entire-Checkpoint` trailer commits the reader walks; needs full depth).
       - name: Fetch entire checkpoint data
         run: |
           git fetch --depth 1 origin \
             "+refs/heads/entire/checkpoints/v1:refs/heads/entire/checkpoints/v1" \
             || echo "entire/checkpoints/v1 not available; fixture tests may skip"
+          git fetch origin "+refs/heads/main:refs/heads/main" \
+            || echo "main not available; fixture tests may skip"
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
