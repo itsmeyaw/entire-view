@@ -1,0 +1,22 @@
+import { describe, expect, test } from "bun:test";
+import { appRouter } from "./router";
+
+const caller = appRouter.createCaller({
+  repoDir: process.cwd(),
+  spawnEditor() {},
+  editorEnv: {},
+});
+
+describe("project-first tRPC queries", () => {
+  test("returns one fixed local Project without repository switching", async () => {
+    const project = await caller.project();
+    expect(project).toEqual(expect.objectContaining({ name: expect.any(String), repoRoot: expect.any(String) }));
+    expect(project).not.toHaveProperty("projects");
+  });
+
+  test("returns a bounded logical Sessions projection", async () => {
+    const result = await caller.sessions({ limit: 10 });
+    expect(result.sessions.length).toBeLessThanOrEqual(10);
+    expect(Array.isArray(result.warnings)).toBe(true);
+  });
+});
