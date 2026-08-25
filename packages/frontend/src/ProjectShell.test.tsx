@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import type { LogicalSession, Project } from "@entire-view/lib";
 import { ProjectShell } from "./ProjectShell";
+import type { SubscribeToSnapshotsOptions } from "@/lib/events";
 
 afterEach(cleanup);
 
@@ -21,4 +22,12 @@ describe("ProjectShell", () => {
     expect(page.queryByText("Branches")).toBeNull();
     expect(page.getByRole("button", { name: /session session-123/i })).toBeTruthy();
   });
+});
+
+test("keeps visible session contents while a live refresh fails", async () => {
+  let push: (() => void) | undefined;
+  const page = render(<ProjectShell fetchProject={() => Promise.resolve(project)} fetchSessions={() => Promise.resolve({ sessions: [session], warnings: [] })} subscribeToSnapshots={({ onSnapshot }: SubscribeToSnapshotsOptions) => { push = () => onSnapshot({} as never); return { close() {} }; }} />);
+  await page.findByText(session.title);
+  push?.();
+  expect(page.getByText(session.title)).toBeTruthy();
 });

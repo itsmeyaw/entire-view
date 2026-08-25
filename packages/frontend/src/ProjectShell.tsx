@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, SquareStackIcon } from "lucide-react";
 import type { LogicalSession, Project } from "@entire-view/lib";
 import { fetchLogicalSessions, fetchProject } from "@/lib/api";
+import { subscribeToSnapshots, type SubscribeToSnapshotsOptions, type SnapshotStreamHandle } from "@/lib/events";
 import { Button } from "@/components/ui/button";
 
 type SessionsResult = { sessions: LogicalSession[]; warnings: string[] };
@@ -9,9 +10,11 @@ type SessionsResult = { sessions: LogicalSession[]; warnings: string[] };
 export function ProjectShell({
   fetchProject: loadProject = fetchProject,
   fetchSessions: loadSessions = fetchLogicalSessions,
+  subscribeToSnapshots: subscribe = subscribeToSnapshots,
 }: {
   fetchProject?: () => Promise<Project>;
   fetchSessions?: () => Promise<SessionsResult>;
+  subscribeToSnapshots?: (options: SubscribeToSnapshotsOptions) => SnapshotStreamHandle;
 }) {
   const [project, setProject] = useState<Project>();
   const [sessions, setSessions] = useState<LogicalSession[]>();
@@ -28,6 +31,12 @@ export function ProjectShell({
     }).catch(() => active && setStale(true));
     return () => { active = false; };
   }, [loadProject, loadSessions]);
+  useEffect(() => {
+    const stream = subscribe({ onSnapshot: () => {
+      loadSessions().then((result) => { setSessions(result.sessions); setStale(false); }).catch(() => setStale(true));
+    }, onStatus: (status) => { if (status === "reconnecting") setStale(true); } });
+    return () => stream.close();
+  }, [loadSessions, subscribe]);
 
   return <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
     <header className="flex h-13 items-center gap-3 border-b px-4">
