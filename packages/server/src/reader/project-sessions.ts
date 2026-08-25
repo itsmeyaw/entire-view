@@ -40,12 +40,12 @@ export function groupSessionSegments(segments: Session[], contexts = new Map<str
     const address = `${segment.checkpointId}:${segment.index}`;
     if (seen.has(address)) continue;
     seen.add(address);
-    const id = segment.sessionId?.trim() ? `session:${segment.sessionId.trim()}` : `anonymous:${address}`;
+    const id = segment.sessionId !== undefined && segment.sessionId !== "" ? `session:${segment.sessionId}` : `anonymous:${address}`;
     grouped.set(id, [...(grouped.get(id) ?? []), segment]);
   }
   return [...grouped.entries()].map(([id, items]) => {
     const first = items[0];
-    const sessionId = first.sessionId?.trim();
+    const sessionId = first.sessionId !== undefined && first.sessionId !== "" ? first.sessionId : undefined;
     const degraded = !sessionId;
     const prompt = items.map((item) => item.prompt).find((item) => item?.trim());
     const intent = items.map((item) => item.intent).find((item) => item?.trim());

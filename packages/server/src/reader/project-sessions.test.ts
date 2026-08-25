@@ -24,4 +24,17 @@ describe("groupSessionSegments", () => {
     ]);
     expect(sessions).toEqual([expect.objectContaining({ id: "session:same", checkpointCount: 1 })]);
   });
+
+  test("preserves whitespace-bearing raw IDs and keeps anonymous addresses disjoint", () => {
+    const sessions = groupSessionSegments([
+      { checkpointId: "checkpoint-a", index: 0, sessionId: " id " },
+      { checkpointId: "checkpoint-a", index: 1, sessionId: "anonymous:checkpoint-a:2" },
+      { checkpointId: "checkpoint-a", index: 2, sessionId: "" },
+    ]);
+    expect(sessions.map((session) => session.id)).toEqual([
+      "session: id ",
+      "session:anonymous:checkpoint-a:2",
+      "anonymous:checkpoint-a:2",
+    ]);
+  });
 });

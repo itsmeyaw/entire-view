@@ -137,10 +137,9 @@ export function parseSessionMetadata(
   }
   if (!isRecord(parsed)) return undefined;
 
-  const checkpointId =
-    typeof parsed.checkpoint_id === "string" && parsed.checkpoint_id.length > 0
-      ? parsed.checkpoint_id
-      : shardId;
+  // The tree location is authoritative: metadata can be partially written or
+  // contradictory, but it cannot relocate a segment outside the shard read.
+  const checkpointId = shardId;
 
   const session: Session = { checkpointId, index };
 
