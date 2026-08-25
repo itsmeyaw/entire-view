@@ -111,3 +111,19 @@ test("keeps visible session contents while reconnecting and a live refresh fails
   expect(page.getByText(session.title)).toBeTruthy();
   expect(page.getByRole("status").textContent).toContain("Showing stale content while reconnecting");
 });
+
+test("opens an accessible diagnostics drawer and refreshes scoped session changes without losing rows", async () => {
+  let change: ((value: { scopes: ("sessions")[]; revision: number; at: number }) => void) | undefined;
+  const page = render(<ProjectShell
+    fetchProject={() => Promise.resolve(project)} fetchSessions={() => Promise.resolve({ sessions: [session], warnings: [] })}
+    fetchDiagnostics={() => Promise.resolve({ repoPath: "/repo", branch: "main", worktrees: [{ path: "/repo", branch: "main" }], formatVersions: ["entire/checkpoints/v1"], refresh: { state: "connected" }, warnings: [{ entity: "checkpoint", identifiers: ["ckpt-1"], message: "checkpoint ckpt-1: partial write" }] })}
+    subscribeToSnapshots={noSnapshotSubscription}
+    subscribeToProjectChanges={({ onChange }) => { change = onChange as typeof change; return { close() {} }; }}
+  />);
+  await page.findByText(session.title);
+  fireEvent.click(page.getByRole("button", { name: "Open diagnostics" }));
+  expect(await page.findByRole("dialog", { name: "Project diagnostics" })).toBeTruthy();
+  expect(page.getByText("checkpoint ckpt-1: partial write")).toBeTruthy();
+  await act(async () => { change?.({ scopes: ["sessions"], revision: 1, at: Date.now() }); });
+  expect(page.getByText(session.title)).toBeTruthy();
+});

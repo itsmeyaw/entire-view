@@ -44,6 +44,10 @@ export interface ChangeEvent {
   reasons: ChangeReason[];
   /** Epoch ms when the event was emitted. */
   at: number;
+  /** Monotonic within this stream, allowing clients to discard old events. */
+  revision: number;
+  /** Read models affected by this event; the shell keeps one subscription. */
+  scopes: ("project" | "sessions" | "snapshot")[];
 }
 
 /** Options for {@link createChangeStream}. */
@@ -165,6 +169,7 @@ export function createChangeStream(
 
   const listeners = new Set<(event: ChangeEvent) => void>();
   let closed = false;
+  let revision = 0;
 
   // Coalesced reasons awaiting the next debounced flush.
   const pendingReasons = new Set<ChangeReason>();
@@ -191,6 +196,8 @@ export function createChangeStream(
     const event: ChangeEvent = {
       reasons: [...pendingReasons],
       at: Date.now(),
+      revision: ++revision,
+      scopes: ["project", "sessions", "snapshot"],
     };
     pendingReasons.clear();
     for (const listener of listeners) {

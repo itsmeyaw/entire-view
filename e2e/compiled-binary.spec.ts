@@ -50,6 +50,21 @@ test("compiled binary embeds the Project Sessions SPA with responsive history-sa
     await expect(page.locator("script[src]")).toHaveCount(1);
     await expect(page.locator("script[src]").first()).toHaveAttribute("src", /\/assets\//);
     await expect(page.getByRole("button", { name: "Collapse Project navigation" })).toBeVisible();
+    await page.getByRole("button", { name: "Open diagnostics" }).click();
+    await expect(page.getByRole("dialog", { name: "Project diagnostics" })).toContainText("Repository");
+    await expect(page.getByRole("dialog", { name: "Project diagnostics" })).toContainText("entire/checkpoints/v1");
+    await page.keyboard.press("Escape");
+
+    // A live write reaches the single project change stream without a page reload.
+    await mkdir(join(repo, ".git", "entire-sessions"), { recursive: true });
+    await writeFile(join(repo, ".git", "entire-sessions", "live-browser.json"), JSON.stringify({ session_id: "live-browser", branch: "main", last_prompt: "Observe a live mutation", phase: "active" }));
+    await expect(page.getByRole("button", { name: /session observe a live mutation/i })).toBeVisible({ timeout: 8_000 });
+    await page.context().setOffline(true);
+    await writeFile(join(repo, ".git", "entire-sessions", "live-browser.json"), JSON.stringify({ session_id: "live-browser", branch: "main", last_prompt: "Observe a reconnect", phase: "active" }));
+    await expect(page.getByRole("status")).toContainText(/reconnecting|cached/i, { timeout: 8_000 });
+    await page.context().setOffline(false);
+    await expect(page.getByRole("status")).toContainText("Connected", { timeout: 8_000 });
+    await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("button", { name: "Open Project navigation" })).toBeVisible();

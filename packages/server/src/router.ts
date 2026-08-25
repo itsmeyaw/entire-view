@@ -27,6 +27,7 @@ import { readBranchDetail } from "./reader/branch-detail";
 import { readLandingCommit } from "./reader/git-context";
 import { readSessionTranscript } from "./reader/sessions";
 import { readLogicalSessions, readProject } from "./reader/project-sessions";
+import { readDiagnostics } from "./reader/diagnostics";
 import { createChangeStream } from "./watch";
 import { buildEditorCommand, resolveRepoFile } from "./open-file";
 
@@ -44,6 +45,33 @@ export const appRouter = router({
       const repoRoot = (await resolveRepoRoot(ctx.repoDir)) ?? ctx.repoDir;
       return readLogicalSessions(repoRoot, input);
     }),
+
+  /** Technical context for the Info diagnostics drawer. */
+  diagnostics: publicProcedure.query(async ({ ctx }) => {
+    const repoRoot = (await resolveRepoRoot(ctx.repoDir)) ?? ctx.repoDir;
+    const sessions = await readLogicalSessions(repoRoot, 1);
+    return readDiagnostics(repoRoot, sessions.warnings);
+  }),
+
+  /** One scoped, revisioned project stream; pages never open their own watcher. */
+  onProjectChange: publicProcedure.subscription(async function* ({ ctx, signal }) {
+    const stream = createChangeStream({ repoDir: ctx.repoDir });
+    let resolveNext: (() => void) | undefined;
+    let pending = new Promise<void>((resolve) => { resolveNext = resolve; });
+    const events: import("./watch").ChangeEvent[] = [];
+    const unsubscribe = stream.subscribe((event) => {
+      events.push(event);
+      resolveNext?.();
+      pending = new Promise<void>((resolve) => { resolveNext = resolve; });
+    });
+    try {
+      while (!signal?.aborted) {
+        await pending;
+        if (signal?.aborted) break;
+        yield events.shift()!;
+      }
+    } finally { unsubscribe(); stream.close(); }
+  }),
 
   /** The current whole-repo snapshot (was `GET /api/snapshot`). */
   snapshot: publicProcedure.query(({ ctx }) => readSnapshot(ctx.repoDir)),
