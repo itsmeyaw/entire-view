@@ -70,14 +70,23 @@ describe("ProjectShell", () => {
   test("opens and closes mobile navigation as an accessible focused dialog", async () => {
     const page = render(<ProjectShell fetchProject={() => Promise.resolve(project)} fetchSessions={() => Promise.resolve({ sessions: [], warnings: [] })} subscribeToSnapshots={noSnapshotSubscription} />);
     await page.findByText("No committed sessions found.");
-    const trigger = page.getByRole("button", { name: "Open Project navigation" });
-    fireEvent.click(trigger);
+    fireEvent.click(page.getByRole("button", { name: "Open Project navigation" }));
     const dialog = page.getByRole("dialog", { name: "Project navigation" });
     expect(dialog.getAttribute("aria-modal")).toBe("true");
-    expect(document.activeElement).toBe(page.getByRole("button", { name: "Close Project navigation" }));
-    fireEvent.click(page.getByRole("button", { name: "Close Project navigation" }));
-    expect(page.queryByRole("dialog", { name: "Project navigation" })).toBeNull();
-    expect(document.activeElement).toBe(trigger);
+  });
+
+  test("presents reader warnings and loads the next bounded page without replacing prior rows", async () => {
+    const nextSession: LogicalSession = { ...session, id: "session-next", title: "Next session" };
+    const page = render(<ProjectShell fetchProject={() => Promise.resolve(project)} fetchSessions={({ cursor } = {}) => Promise.resolve(cursor
+      ? { sessions: [nextSession], warnings: [], nextCursor: undefined }
+      : { sessions: [session], warnings: ["checkpoint abc: metadata unparseable"], nextCursor: session.id })} subscribeToSnapshots={noSnapshotSubscription} />);
+
+    await page.findByText(session.title);
+    expect(page.getByRole("alert", { name: "Session data warnings" }).textContent).toContain("Some session data could not be read");
+    expect(page.getByRole("button", { name: "Load more sessions" })).toBeTruthy();
+    fireEvent.click(page.getByRole("button", { name: "Load more sessions" }));
+    await page.findByText(nextSession.title);
+    expect(page.getByText(session.title)).toBeTruthy();
   });
 });
 

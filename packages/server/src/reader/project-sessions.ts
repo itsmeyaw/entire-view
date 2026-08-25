@@ -138,11 +138,18 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
+export interface LogicalSessionsQuery {
+  limit?: number;
+  /** Last returned logical-session identity; the following page begins after it. */
+  cursor?: string;
+}
+
 /** Bounded, fail-soft global committed-session projection across all refs. */
 export async function readLogicalSessions(
   repoRoot: string,
-  limit = 100,
-): Promise<{ sessions: LogicalSession[]; warnings: string[] }> {
+  query: number | LogicalSessionsQuery = 100,
+): Promise<{ sessions: LogicalSession[]; warnings: string[]; nextCursor?: string }> {
+  const { limit = 100, cursor } = typeof query === "number" ? { limit: query } : query;
   const warnings: string[] = [];
   const refs = await git(repoRoot, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags"]);
   if (refs === undefined) return { sessions: [], warnings: ["unable to read repository history"] };
@@ -224,5 +231,8 @@ export async function readLogicalSessions(
     });
   }
   logical.sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
-  return { sessions: logical.slice(0, Math.max(1, limit)), warnings };
+  const start = cursor === undefined ? 0 : Math.max(0, logical.findIndex((session) => session.id === cursor) + 1);
+  const sessions = logical.slice(start, start + Math.max(1, limit));
+  const nextCursor = start + sessions.length < logical.length ? sessions.at(-1)?.id : undefined;
+  return { sessions, warnings, ...(nextCursor ? { nextCursor } : {}) };
 }

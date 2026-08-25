@@ -130,6 +130,17 @@ describe("readLogicalSessions", () => {
     expect(sessions).toEqual([expect.objectContaining({ id: "session:shared", checkpointCount: 2 })]);
   });
 
+  test("pages after globally grouping logical sessions without splitting one", async () => {
+    const repo = await fixtureRepo();
+
+    const first = await readLogicalSessions(repo, { limit: 1 });
+    const second = await readLogicalSessions(repo, { limit: 1, cursor: first.nextCursor });
+
+    expect(first.sessions).toEqual([expect.objectContaining({ id: "session:shared", checkpointCount: 2 })]);
+    expect(first.nextCursor).toBe("session:shared");
+    expect(second.sessions).toEqual([expect.objectContaining({ id: "session:other", checkpointCount: 1 })]);
+  });
+
   test("joins only the exact raw live session ID and sorts it first", async () => {
     const repo = await fixtureRepo();
     await mkdir(join(repo, ".git", "entire-sessions"), { recursive: true });

@@ -56,8 +56,13 @@ test("compiled binary embeds the Project Sessions SPA with responsive history-sa
     await page.getByRole("button", { name: "Open Project navigation" }).click();
     await expect(page.getByRole("dialog", { name: "Project navigation" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Close Project navigation" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("dialog", { name: "Project navigation" }).getByRole("link", { name: "Sessions" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Close Project navigation" })).toBeFocused();
     await page.getByRole("button", { name: "Close Project navigation" }).press("Escape");
     await expect(page.getByRole("dialog", { name: "Project navigation" })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Open Project navigation" })).toBeFocused();
     await page.getByRole("button", { name: "Open Project navigation" }).click();
     await page.getByRole("link", { name: "Sessions" }).press("Enter");
     await expect(page.getByRole("dialog", { name: "Project navigation" })).toBeHidden();

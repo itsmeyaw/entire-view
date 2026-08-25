@@ -39,10 +39,10 @@ export const appRouter = router({
 
   /** Bounded repository-wide logical Session index. */
   sessions: publicProcedure
-    .input(z.object({ limit: z.number().int().min(1).max(200).default(100) }).optional())
+    .input(z.object({ limit: z.number().int().min(1).max(200).default(100), cursor: z.string().min(1).optional() }).optional())
     .query(async ({ ctx, input }) => {
       const repoRoot = (await resolveRepoRoot(ctx.repoDir)) ?? ctx.repoDir;
-      return readLogicalSessions(repoRoot, input?.limit ?? 100);
+      return readLogicalSessions(repoRoot, input);
     }),
 
   /** The current whole-repo snapshot (was `GET /api/snapshot`). */

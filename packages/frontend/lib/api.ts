@@ -29,11 +29,12 @@ export async function fetchProject(): Promise<Project> {
   return trpc.project.query();
 }
 
-export async function fetchLogicalSessions(): Promise<{
+export async function fetchLogicalSessions(input: { cursor?: string } = {}): Promise<{
   sessions: LogicalSession[];
   warnings: string[];
+  nextCursor?: string;
 }> {
-  return trpc.sessions.query({ limit: 100 });
+  return trpc.sessions.query({ limit: 100, ...input });
 }
 
 /** Fetch the branch-detail payload (tRPC `branch` query). */
