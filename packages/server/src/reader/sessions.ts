@@ -32,6 +32,7 @@ import {
 } from "./transcript";
 
 const CHECKPOINTS_BRANCH = "entire/checkpoints/v1";
+const GIT_READ_CONCURRENCY = 4;
 
 /** Record + unit separators for machine-parsing `git log` output. */
 const RS = "\x1e";
@@ -51,7 +52,7 @@ async function runGit(repoRoot: string, args: string[]): Promise<GitResult> {
     const proc = Bun.spawn(["git", ...args], {
       cwd: repoRoot,
       stdout: "pipe",
-      stderr: "pipe",
+      stderr: "ignore",
     });
     const [stdout, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
@@ -226,6 +227,26 @@ async function readSessionMeta(
   return parseSessionMetadata(res.stdout, checkpointId, index);
 }
 
+async function mapWithConcurrency<T, R>(
+  values: T[],
+  map: (value: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(values.length);
+  let next = 0;
+  await Promise.all(
+    Array.from(
+      { length: Math.min(GIT_READ_CONCURRENCY, values.length) },
+      async () => {
+        while (next < values.length) {
+          const index = next++;
+          results[index] = await map(values[index]);
+        }
+      },
+    ),
+  );
+  return results;
+}
+
 /** The lanes discovered for a repo, plus any snapshot-level warnings. */
 export interface ReadSessionsResult {
   sessions: Session[];
@@ -254,7 +275,10 @@ export async function readSessions(
   }
 
   const sessions: Session[] = [];
-  const parsed = await Promise.all(indices.map(async (index) => ({ index, session: await readSessionMeta(repoRoot, checkpointId, index) })));
+  const parsed = await mapWithConcurrency(indices, async (index) => ({
+    index,
+    session: await readSessionMeta(repoRoot, checkpointId, index),
+  }));
   for (const { index, session } of parsed) {
     if (session) {
       sessions.push(session);
@@ -311,6 +335,15 @@ export async function enrichLanesWithSessions(
   lanes: Lane[],
 ): Promise<string[]> {
   const warnings: string[] = [];
+  const sessionsByCheckpoint = new Map<string, Promise<ReadSessionsResult>>();
+  const readCheckpointSessions = (checkpointId: string) => {
+    let result = sessionsByCheckpoint.get(checkpointId);
+    if (!result) {
+      result = readSessions(repoRoot, checkpointId);
+      sessionsByCheckpoint.set(checkpointId, result);
+    }
+    return result;
+  };
   for (const lane of lanes) {
     // Prefer scanning the branch for all its checkpoints; fall back to the
     // lane's latest checkpoint when the branch yields none (or isn't scannable).
@@ -324,7 +357,9 @@ export async function enrichLanesWithSessions(
     if (checkpointIds.length === 0) continue;
 
     const allSessions: Session[] = [];
-    const results = await Promise.all(checkpointIds.map((checkpointId) => readSessions(repoRoot, checkpointId)));
+    const results = await mapWithConcurrency(checkpointIds, (checkpointId) =>
+      readCheckpointSessions(checkpointId),
+    );
     for (const { sessions, warnings: sessionWarnings } of results) {
       allSessions.push(...sessions);
       if (sessionWarnings.length > 0) {
