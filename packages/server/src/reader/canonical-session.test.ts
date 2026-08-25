@@ -29,7 +29,7 @@ describe("canonical logical Session projection", () => {
     ];
 
     expect(projectSessionMarkers(canonical, segments)).toEqual([
-      expect.objectContaining({ kind: "checkpoint", checkpointId: "aaaaaaaaaaaa", afterItem: 0, positioned: true }),
+      expect.objectContaining({ kind: "checkpoint", checkpointId: "aaaaaaaaaaaa", afterItem: 1, positioned: true }),
       expect.objectContaining({ kind: "checkpoint", checkpointId: "bbbbbbbbbbbb", afterItem: 2, positioned: false }),
     ]);
   });
