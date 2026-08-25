@@ -21,7 +21,7 @@ function App(shellProps: Omit<ProjectShellProps, "navigate"> & { fetchCanonicalS
   }, []);
   const navigate = (next: string) => { window.history.pushState({}, "", next); setPath(next); };
   const match = path.match(/^\/sessions\/([^/]+)$/);
-  return <div data-route={path}>{match ? <CanonicalSessionDetail sessionId={decodeURIComponent(match[1])} fetchSession={shellProps.fetchCanonicalSession} onBack={() => navigate("/sessions")} /> : <ProjectShell {...shellProps} navigate={navigate} />}</div>;
+  return <div data-route={path}>{match ? <CanonicalSessionDetail sessionId={decodeURIComponent(match[1])} fetchSession={shellProps.fetchCanonicalSession} subscribe={shellProps.subscribeToSnapshots} onBack={() => navigate("/sessions")} /> : <ProjectShell {...shellProps} navigate={navigate} />}</div>;
 }
 
 export default App;

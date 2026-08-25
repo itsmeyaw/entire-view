@@ -1,21 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import type { CanonicalSession, TranscriptItem } from "@entire-view/lib";
 import { fetchCanonicalSession } from "@/lib/api";
+import { subscribeToSnapshots, type SubscribeToSnapshotsOptions, type SnapshotStreamHandle } from "@/lib/events";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogPortal, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-export function CanonicalSessionDetail({ sessionId, fetchSession = fetchCanonicalSession, onBack = () => {} }: {
+export function CanonicalSessionDetail({ sessionId, fetchSession = fetchCanonicalSession, subscribe = subscribeToSnapshots, onBack = () => {} }: {
   sessionId: string;
   fetchSession?: (sessionId: string) => Promise<CanonicalSession | undefined>;
+  subscribe?: (options: SubscribeToSnapshotsOptions) => SnapshotStreamHandle;
   onBack?: () => void;
 }) {
   const [session, setSession] = useState<CanonicalSession>();
   const [loaded, setLoaded] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const backRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => { let active = true; setLoaded(false); fetchSession(sessionId).then((value) => { if (active) { setSession(value); setLoaded(true); } }).catch(() => { if (active) setLoaded(true); }); return () => { active = false; }; }, [fetchSession, sessionId]);
+  useEffect(() => { let active = true; setLoaded(false); fetchSession(sessionId).then((value) => { if (active) { setSession(value); setLoaded(true); } }).catch(() => { if (active) setLoaded(true); }); return () => { active = false; }; }, [fetchSession, sessionId, refresh]);
+  useEffect(() => { const stream = subscribe({ onSnapshot: () => setRefresh((value) => value + 1), onStatus: () => {} }); return () => stream.close(); }, [subscribe]);
   useEffect(() => { if (loaded && !session) backRef.current?.focus(); }, [loaded, session]);
   if (!loaded) return <p className="p-6 text-sm text-muted-foreground">Loading Session…</p>;
   if (!session) return <section className="mx-auto flex max-w-xl flex-col gap-4 p-6"><Button ref={backRef} autoFocus variant="outline" className="self-start" onClick={onBack}>Back to Sessions</Button><Card><CardHeader><CardTitle>Session not found</CardTitle><CardDescription>This committed Session is unavailable or has not landed yet.</CardDescription></CardHeader></Card></section>;

@@ -34,3 +34,12 @@ test("shows a focused, navigable missing Session state", async () => {
   expect(page.getByText("Session not found")).toBeTruthy();
   expect(document.activeElement).toBe(back);
 });
+
+test("refreshes the stable Session detail on a repository event", async () => {
+  let push: (() => void) | undefined;
+  let calls = 0;
+  const page = render(<CanonicalSessionDetail sessionId="stable-id" fetchSession={() => Promise.resolve({ ...session, title: `Revision ${++calls}` })} subscribe={({ onSnapshot }) => { push = onSnapshot; return { close() {} }; }} />);
+  await page.findByRole("heading", { name: "Revision 1" });
+  push?.();
+  await page.findByRole("heading", { name: "Revision 2" });
+});
