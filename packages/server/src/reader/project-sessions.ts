@@ -144,12 +144,19 @@ export async function readLogicalSessions(
   limit = 100,
 ): Promise<{ sessions: LogicalSession[]; warnings: string[] }> {
   const warnings: string[] = [];
-  const refs = await git(repoRoot, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"]);
+  const refs = await git(repoRoot, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags"]);
   if (refs === undefined) return { sessions: [], warnings: ["unable to read repository history"] };
-  const externalRefs = refs.split("\n").filter((ref) => ref && !isInternalRef(shortRef(ref)));
+  const allRefs = refs.split("\n").filter(Boolean);
+  const productRefs = allRefs.filter((ref) =>
+    (ref.startsWith("refs/heads/") || ref.startsWith("refs/remotes/")) && !isInternalRef(shortRef(ref)),
+  );
+  const tagRefs = allRefs.filter((ref) => ref.startsWith("refs/tags/"));
+  const commitBearingTags = (await Promise.all(tagRefs.map(async (ref) =>
+    (await git(repoRoot, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])) === undefined ? undefined : ref,
+  ))).filter((ref): ref is string => ref !== undefined);
   const worktreeOutput = await git(repoRoot, ["worktree", "list", "--porcelain"]);
   const worktrees = worktreeOutput === undefined ? [] : parseWorktrees(worktreeOutput);
-  const targets = [...new Set([...externalRefs, ...worktrees.map((worktree) => worktree.head)])];
+  const targets = [...new Set([...productRefs, ...commitBearingTags, ...worktrees.map((worktree) => worktree.head)])];
   if (targets.length === 0) return { sessions: [], warnings };
   const checkpointIds: string[] = [];
   const seen = new Set<string>();
@@ -191,8 +198,30 @@ export async function readLogicalSessions(
   const logical = groupSessionSegments(segments, contexts);
   const { live, warnings: liveWarnings } = await readLiveSessions(repoRoot);
   warnings.push(...liveWarnings);
-  for (const item of logical) {
-    if (item.sessionId && live.some((session) => session.sessionId === item.sessionId)) item.status = "live";
+  const committedBySessionId = new Map(logical.flatMap((item) => item.sessionId ? [[item.sessionId, item] as const] : []));
+  for (const liveSession of live) {
+    const branchContexts = deduplicateContexts([
+      ...(liveSession.branch ? [{ ref: liveSession.branch, ...(liveSession.worktreePath ? { worktreePath: liveSession.worktreePath } : {}) }] : liveSession.worktreePath ? [{ worktreePath: liveSession.worktreePath }] : []),
+    ]);
+    const committed = committedBySessionId.get(liveSession.sessionId);
+    if (committed) {
+      committed.status = "live";
+      committed.title = liveSession.lastPrompt?.trim() || committed.title;
+      committed.agent ??= liveSession.agentType;
+      committed.branchContexts = deduplicateContexts([...committed.branchContexts, ...branchContexts]);
+      continue;
+    }
+    logical.push({
+      id: `session:${liveSession.sessionId}`,
+      sessionId: liveSession.sessionId,
+      title: liveSession.lastPrompt?.trim() || `Live session ${liveSession.sessionId.slice(0, 12)}`,
+      agent: liveSession.agentType,
+      branchContexts,
+      checkpointCount: liveSession.checkpointCount ?? 0,
+      status: "live",
+      degraded: true,
+      segments: [],
+    });
   }
   logical.sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   return { sessions: logical.slice(0, Math.max(1, limit)), warnings };

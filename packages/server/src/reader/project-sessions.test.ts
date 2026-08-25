@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { groupSessionSegments, readLogicalSessions, readProject } from "./project-sessions";
+import { appRouter } from "../router";
 
 const CP_A = "aaaaaaaaaaaa";
 const CP_B = "bbbbbbbbbbbb";
@@ -139,6 +140,63 @@ describe("readLogicalSessions", () => {
 
     expect(sessions[0]).toEqual(expect.objectContaining({ id: "session:shared", status: "live" }));
     expect(sessions.find((session) => session.id === "session:other")?.status).toBe("committed");
+    expect(sessions).toContainEqual(expect.objectContaining({ id: "session: shared", status: "live", segments: [], degraded: true }));
+  });
+
+  test("surfaces an uncommitted live session with its provisional context", async () => {
+    const repo = await fixtureRepo();
+    await mkdir(join(repo, ".git", "entire-sessions"), { recursive: true });
+    await writeFile(join(repo, ".git", "entire-sessions", "live-only.json"), JSON.stringify({
+      session_id: "live-only", last_prompt: "  Build live projection  ", agent_type: "Claude Code",
+      branch: "feature/live", worktree_path: "/tmp/live-worktree", checkpoint_count: 0,
+    }));
+
+    const { sessions } = await readLogicalSessions(repo, 10);
+
+    expect(sessions[0]).toEqual(expect.objectContaining({
+      id: "session:live-only", sessionId: "live-only", title: "Build live projection", agent: "Claude Code",
+      status: "live", degraded: true, checkpointCount: 0, segments: [],
+      branchContexts: [{ ref: "feature/live", worktreePath: "/tmp/live-worktree" }],
+    }));
+  });
+
+  test("includes a checkpoint reachable only from a tag", async () => {
+    const repo = await fixtureRepo();
+    await git(repo, ["checkout", "-qb", "tag-only"]);
+    await git(repo, ["commit", "--allow-empty", "-qm", "tag only", "-m", "Entire-Checkpoint: cccccccccccc"]);
+    await git(repo, ["tag", "checkpoint-only"]);
+    await git(repo, ["checkout", "-q", "main"]);
+    await git(repo, ["branch", "-D", "tag-only"]);
+    await git(repo, ["checkout", "entire/checkpoints/v1"]);
+    const dir = join(repo, "cc", "cccccccccc", "0");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "metadata.json"), JSON.stringify({ session_id: "tag-session", prompt: "Tag checkpoint" }));
+    await git(repo, ["add", "."]);
+    await git(repo, ["commit", "-qm", "tag session data"]);
+    await git(repo, ["checkout", "-q", "main"]);
+
+    const { sessions } = await readLogicalSessions(repo, 10);
+
+    expect(sessions).toContainEqual(expect.objectContaining({ id: "session:tag-session", branchContexts: [] }));
+  });
+
+  test("keeps unaffected sessions and warnings when a committed shard is malformed", async () => {
+    const repo = await fixtureRepo();
+    await git(repo, ["checkout", "entire/checkpoints/v1"]);
+    await writeFile(join(repo, "aa", "aaaaaaaaaa", "1", "metadata.json"), "{not json");
+    await git(repo, ["add", "."]);
+    await git(repo, ["commit", "-qm", "malformed metadata"]);
+    await git(repo, ["checkout", "-q", "main"]);
+
+    await expect(readLogicalSessions(repo, 10)).resolves.toEqual(expect.objectContaining({
+      sessions: expect.arrayContaining([expect.objectContaining({ id: "session:shared" })]),
+      warnings: expect.arrayContaining([expect.stringContaining(`checkpoint ${CP_A} session 1: metadata unparseable`)]),
+    }));
+    const caller = appRouter.createCaller({ repoDir: repo, spawnEditor() {}, editorEnv: {} });
+    await expect(caller.sessions({ limit: 10 })).resolves.toEqual(expect.objectContaining({
+      sessions: expect.arrayContaining([expect.objectContaining({ id: "session:shared" })]),
+      warnings: expect.arrayContaining([expect.stringContaining("metadata unparseable")]),
+    }));
   });
 
   test("keeps a repository without origin local and parses a GitHub origin project identity", async () => {
