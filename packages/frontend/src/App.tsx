@@ -1,18 +1,23 @@
 import { useEffect, useState } from "react";
-import { ProjectShell } from "./ProjectShell";
+import { ProjectShell, type ProjectShellProps } from "./ProjectShell";
 
-function App() {
+function App(shellProps: Omit<ProjectShellProps, "navigate"> = {}) {
   const [path, setPath] = useState(window.location.pathname);
   useEffect(() => {
-    if (window.location.pathname === "/") {
+    const canonicalizeRoot = () => {
+      if (window.location.pathname === "/") {
       window.history.replaceState({}, "", "/sessions");
       setPath("/sessions");
-    }
-    const onPopState = () => setPath(window.location.pathname);
+      } else {
+        setPath(window.location.pathname);
+      }
+    };
+    canonicalizeRoot();
+    const onPopState = () => canonicalizeRoot();
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
-  return <div data-route={path}><ProjectShell navigate={(next) => { window.history.pushState({}, "", next); setPath(next); }} /></div>;
+  return <div data-route={path}><ProjectShell {...shellProps} navigate={(next) => { window.history.pushState({}, "", next); setPath(next); }} /></div>;
 }
 
 export default App;
