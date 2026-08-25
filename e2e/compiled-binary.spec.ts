@@ -20,7 +20,8 @@ async function createFixture(repo: string): Promise<void> {
   const shard = join(repo, checkpoint.slice(0, 2), checkpoint.slice(2));
   await mkdir(join(shard, "0"), { recursive: true });
   await mkdir(join(shard, "1"), { recursive: true });
-  await writeFile(join(shard, "0", "metadata.json"), JSON.stringify({ session_id: "browser-session", first_prompt: "Verify compiled Sessions", agent: "Claude", model: "opus" }));
+  await writeFile(join(shard, "0", "metadata.json"), JSON.stringify({ session_id: "browser-session", first_prompt: "Verify compiled Sessions", agent: "Claude", model: "opus", created_at: "2026-01-01T10:00:00.000Z", files_touched: ["src/app.ts"], token_usage: { input_tokens: 8, output_tokens: 2 } }));
+  await writeFile(join(shard, "0", "full.jsonl"), `${JSON.stringify({ type: "user", timestamp: "2026-01-01T10:00:00.000Z", message: { role: "user", content: [{ type: "text", text: "Verify the canonical transcript" }] } })}\n${JSON.stringify({ type: "assistant", timestamp: "2026-01-01T10:01:00.000Z", message: { role: "assistant", content: [{ type: "text", text: "Canonical response" }] } })}\n`);
   await writeFile(join(shard, "1", "metadata.json"), JSON.stringify({ intent: "Anonymous fixture" }));
   await run("git", ["add", "."], repo);
   await run("git", ["commit", "-qm", "checkpoint data"], repo);
@@ -47,8 +48,18 @@ test("compiled binary embeds the Project Sessions SPA with responsive history-sa
     await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
     await expect(page.getByRole("button", { name: /session verify compiled sessions/i })).toContainText("Branch context: main (worktree)");
     await expect(page.getByRole("button", { name: /session verify compiled sessions/i })).toContainText("Committed · Claude · opus · 1 checkpoint");
+    await page.getByRole("button", { name: /session verify compiled sessions/i }).click();
+    await expect(page).toHaveURL(/\/sessions\/browser-session$/);
+    await expect(page.getByRole("heading", { name: "Verify compiled Sessions" })).toBeVisible();
+    await expect(page.getByText("Verify the canonical transcript")).toBeVisible();
+    await expect(page.getByText("Canonical response")).toBeVisible();
+    await expect(page.getByText("Checkpoint aaaaaaaaaaaa")).toBeVisible();
+    await expect(page.getByText(/Landing commit/)).toBeVisible();
+    await expect(page.getByText("Claude")).toBeVisible();
+    await expect(page.getByText("opus")).toBeVisible();
     await expect(page.locator("script[src]")).toHaveCount(1);
     await expect(page.locator("script[src]").first()).toHaveAttribute("src", /\/assets\//);
+    await page.getByRole("button", { name: "Back to Sessions" }).click();
     await expect(page.getByRole("button", { name: "Collapse Project navigation" })).toBeVisible();
     await page.getByRole("button", { name: "Open diagnostics" }).click();
     await expect(page.getByRole("dialog", { name: "Project diagnostics" })).toContainText("Repository");

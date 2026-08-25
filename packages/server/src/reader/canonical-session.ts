@@ -1,6 +1,7 @@
 import type { CanonicalSession, Session, SessionTimelineMarker, Transcript } from "@entire-view/lib";
 import { readLogicalSessions } from "./project-sessions";
 import { readSessionTranscript } from "./sessions";
+import { readLandingCommit } from "./git-context";
 
 function timestamp(value: string | undefined): number {
   const parsed = value === undefined ? Number.NaN : Date.parse(value);
@@ -59,11 +60,18 @@ export async function readCanonicalSession(repoRoot: string, sessionId: string):
   const transcript = chooseCanonicalTranscript(candidates);
   if (!transcript) return undefined;
   const warnings = [...new Set([...result.warnings, ...candidates.flatMap((candidate) => candidate.warnings)])];
+  const checkpointMarkers = projectSessionMarkers(transcript, logical.segments);
+  const landings = await Promise.all([...new Set(logical.segments.map((segment) => segment.checkpointId))].map(async (checkpointId) => ({ checkpointId, landing: await readLandingCommit(repoRoot, checkpointId) })));
+  const markers = [...checkpointMarkers, ...landings.flatMap(({ checkpointId, landing }) => {
+    if (!landing) return [];
+    const checkpoint = checkpointMarkers.find((marker) => marker.checkpointId === checkpointId);
+    return [{ kind: "landing-commit" as const, checkpointId, afterItem: checkpoint?.afterItem ?? transcript.items.length, positioned: checkpoint?.positioned ?? false, label: `Landing commit ${landing.shortSha}` }];
+  })].sort((a, b) => a.afterItem - b.afterItem || a.kind.localeCompare(b.kind) || a.checkpointId.localeCompare(b.checkpointId));
   return {
     sessionId,
     title: logical.title,
     transcript,
-    markers: projectSessionMarkers(transcript, logical.segments),
+    markers,
     checkpointCount: logical.checkpointCount,
     agents: [...new Set(logical.segments.flatMap((segment) => segment.agent ? [segment.agent] : []))].sort(),
     models: [...new Set(logical.segments.flatMap((segment) => segment.model ? [segment.model] : []))].sort(),
