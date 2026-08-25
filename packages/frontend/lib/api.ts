@@ -16,6 +16,7 @@ import type {
   LandingCommit,
   LogicalSession,
   Project,
+  ProjectDiagnostics,
   Transcript,
 } from "@entire-view/lib";
 import { trpc } from "./trpc";
@@ -27,6 +28,10 @@ export async function fetchSnapshot(): Promise<DomainSnapshot> {
 
 export async function fetchProject(): Promise<Project> {
   return trpc.project.query();
+}
+
+export async function fetchDiagnostics(): Promise<ProjectDiagnostics> {
+  return trpc.diagnostics.query();
 }
 
 export async function fetchLogicalSessions(input: { cursor?: string } = {}): Promise<{

@@ -19,7 +19,7 @@
  * to the shared `trpc` client.
  */
 
-import type { DomainSnapshot } from "@entire-view/lib";
+import type { DomainSnapshot, ProjectChange } from "@entire-view/lib";
 import { trpc, type TrpcClient } from "./trpc";
 
 /** Connection status surfaced to the UI. */
@@ -39,6 +39,28 @@ export interface SubscribeToSnapshotsOptions {
 export interface SnapshotStreamHandle {
   /** Close the stream and detach listeners. Idempotent. */
   close(): void;
+}
+
+export interface ProjectChangeStreamOptions {
+  onChange: (change: ProjectChange) => void;
+  onStatus?: (status: SnapshotStreamStatus | "unavailable") => void;
+  client?: TrpcClient;
+}
+
+/** Subscribe once for all project read models; scoped revisions prevent per-page streams. */
+export function subscribeToProjectChanges(options: ProjectChangeStreamOptions): SnapshotStreamHandle {
+  const { onChange, onStatus, client = trpc } = options;
+  onStatus?.("connecting");
+  const subscription = client.onProjectChange.subscribe(undefined, {
+    onData: onChange,
+    onStarted: () => onStatus?.("connected"),
+    onError: () => onStatus?.("reconnecting"),
+    onConnectionStateChange: (state: { state: string }) => {
+      if (state.state === "connecting") onStatus?.("reconnecting");
+      else if (state.state === "pending") onStatus?.("connected");
+    },
+  });
+  return { close: () => subscription.unsubscribe() };
 }
 
 /**

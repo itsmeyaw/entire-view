@@ -19,4 +19,12 @@ describe("project-first tRPC queries", () => {
     expect(result.sessions.length).toBeLessThanOrEqual(10);
     expect(Array.isArray(result.warnings)).toBe(true);
   });
+
+  test("returns typed repository diagnostics without making unfamiliar data blocking", async () => {
+    const diagnostics = await caller.diagnostics();
+    expect(diagnostics).toEqual(expect.objectContaining({
+      repoPath: expect.any(String), worktrees: expect.any(Array),
+      refresh: expect.objectContaining({ state: "connected" }), warnings: expect.any(Array),
+    }));
+  });
 });
