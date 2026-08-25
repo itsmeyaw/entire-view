@@ -54,7 +54,7 @@ test("compiled binary embeds the Project Sessions SPA with responsive history-sa
     await expect(page.getByText("Verify the canonical transcript")).toBeVisible();
     await expect(page.getByText("Canonical response")).toBeVisible();
     await expect(page.getByText("Checkpoint aaaaaaaaaaaa")).toBeVisible();
-    await expect(page.getByText(/Landing commit/)).toBeVisible();
+    await expect(page.getByText("Landing commit", { exact: true })).toBeVisible();
     await expect(page.getByText("Claude")).toBeVisible();
     await expect(page.getByText("opus")).toBeVisible();
     await expect(page.locator("script[src]")).toHaveCount(1);
