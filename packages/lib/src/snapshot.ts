@@ -571,6 +571,27 @@ export interface LiveSession {
   tokenUsage?: TokenUsage;
 }
 
+/** The fixed local repository identity shown by the Project shell. */
+export interface Project {
+  name: string;
+  repoRoot: string;
+  remote?: { owner: string; name: string };
+}
+
+/** A repository-wide projection of one or more checkpoint-scoped segments. */
+export interface LogicalSession {
+  /** Exact session ID, or the stable `checkpointId:index` anonymous identity. */
+  id: string;
+  title: string;
+  agent?: string;
+  model?: string;
+  branchContexts: string[];
+  checkpointCount: number;
+  status: "committed" | "live";
+  degraded: boolean;
+  segments: Session[];
+}
+
 /* === end #7 live sessions block ========================================== */
 
 /* ==========================================================================
