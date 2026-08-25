@@ -11,10 +11,12 @@ export function ProjectShell({
   fetchProject: loadProject = fetchProject,
   fetchSessions: loadSessions = fetchLogicalSessions,
   subscribeToSnapshots: subscribe = subscribeToSnapshots,
+  navigate = () => {},
 }: {
   fetchProject?: () => Promise<Project>;
   fetchSessions?: () => Promise<SessionsResult>;
   subscribeToSnapshots?: (options: SubscribeToSnapshotsOptions) => SnapshotStreamHandle;
+  navigate?: (path: string) => void;
 }) {
   const [project, setProject] = useState<Project>();
   const [sessions, setSessions] = useState<LogicalSession[]>();
@@ -45,19 +47,19 @@ export function ProjectShell({
       <span className="truncate text-sm font-semibold">{project?.name ?? "Project"}</span>
       {stale && <span role="status" className="ml-auto text-xs text-muted-foreground">Showing stale content while reconnecting</span>}
     </header>
-    {mobileOpen && <div className="fixed inset-0 z-20 bg-background/95 p-4 md:hidden" role="dialog" aria-modal="true" aria-label="Project navigation"><Button className="mb-4" onClick={() => setMobileOpen(false)}>Close navigation</Button><Navigation /></div>}
+    {mobileOpen && <div className="fixed inset-0 z-20 bg-background/95 p-4 md:hidden" role="dialog" aria-modal="true" aria-label="Project navigation"><Button className="mb-4" onClick={() => setMobileOpen(false)}>Close navigation</Button><Navigation navigate={navigate} /></div>}
     <div className="flex min-w-0">
       <aside className={`hidden shrink-0 border-r md:block ${collapsed ? "w-14" : "w-64"}`}>
         <Button variant="ghost" size="icon" aria-label={collapsed ? "Expand Project navigation" : "Collapse Project navigation"} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}</Button>
-        {!collapsed && <Navigation />}
+        {!collapsed && <Navigation navigate={navigate} />}
       </aside>
       <main className="min-w-0 flex-1 p-4 sm:p-6"><h1 className="text-xl font-semibold">Sessions</h1><p className="mt-1 text-sm text-muted-foreground">Repository-wide logical sessions</p><SessionList sessions={sessions} /></main>
     </div>
   </div>;
 }
 
-function Navigation() {
-  return <nav aria-label="Project navigation" className="p-3"><a className="block rounded-md bg-accent px-3 py-2 text-sm font-medium" href="/sessions" onClick={(event) => { event.preventDefault(); window.history.pushState({}, "", "/sessions"); }}>Sessions</a></nav>;
+function Navigation({ navigate }: { navigate: (path: string) => void }) {
+  return <nav aria-label="Project navigation" className="p-3"><a className="block rounded-md bg-accent px-3 py-2 text-sm font-medium" href="/sessions" onClick={(event) => { event.preventDefault(); navigate("/sessions"); }}>Sessions</a></nav>;
 }
 
 function SessionList({ sessions }: { sessions: LogicalSession[] | undefined }) {
