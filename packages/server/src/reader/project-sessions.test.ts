@@ -1,5 +1,53 @@
-import { describe, expect, test } from "bun:test";
-import { groupSessionSegments } from "./project-sessions";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { groupSessionSegments, readLogicalSessions, readProject } from "./project-sessions";
+
+const CP_A = "aaaaaaaaaaaa";
+const CP_B = "bbbbbbbbbbbb";
+const repos: string[] = [];
+
+async function git(cwd: string, args: string[]): Promise<string> {
+  const proc = Bun.spawn(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
+  const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  if (code !== 0) throw new Error(`git ${args.join(" ")} failed: ${stderr}`);
+  return stdout.trim();
+}
+
+async function fixtureRepo(): Promise<string> {
+  const repo = await mkdtemp(join(tmpdir(), "entire-view-logical-sessions-"));
+  repos.push(repo);
+  await git(repo, ["init", "-q", "-b", "main"]);
+  await git(repo, ["config", "user.email", "test@example.com"]);
+  await git(repo, ["config", "user.name", "Test"]);
+  await git(repo, ["commit", "--allow-empty", "-qm", "init"]);
+  await git(repo, ["checkout", "-qb", "feature/sessions"]);
+  await git(repo, ["commit", "--allow-empty", "-qm", "first", "-m", `Entire-Checkpoint: ${CP_A}`]);
+  const detachedHead = await git(repo, ["rev-parse", "HEAD"]);
+  await git(repo, ["commit", "--allow-empty", "-qm", "second", "-m", `Entire-Checkpoint: ${CP_B}`]);
+  await git(repo, ["checkout", "-q", "main"]);
+  await git(repo, ["merge", "--no-ff", "-qm", "merge feature", "feature/sessions"]);
+
+  await git(repo, ["checkout", "--orphan", "entire/checkpoints/v1"]);
+  for (const [checkpoint, metadata] of [[CP_A, [{ session_id: "shared", checkpoint_id: "malformed", first_prompt: "  Build the reader  " }, { session_id: "other", intent: "recorded intent" }]], [CP_B, [{ session_id: "shared", prompt: "later prompt" }, {}]]]) {
+    for (const [index, value] of metadata.entries()) {
+      const dir = join(repo, checkpoint.slice(0, 2), checkpoint.slice(2), String(index));
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, "metadata.json"), JSON.stringify(value));
+    }
+  }
+  await git(repo, ["add", "."]);
+  await git(repo, ["commit", "-qm", "checkpoint data"]);
+  await git(repo, ["checkout", "-q", "main"]);
+  await git(repo, ["worktree", "add", "-q", "-b", "linked", join(repo, "linked")]);
+  await git(repo, ["worktree", "add", "-q", "--detach", join(repo, "detached"), detachedHead]);
+  return repo;
+}
+
+afterEach(async () => {
+  await Promise.all(repos.splice(0).map((repo) => rm(repo, { recursive: true, force: true })));
+});
 
 describe("groupSessionSegments", () => {
   test("groups exact non-empty IDs while keeping anonymous segments separate", () => {
@@ -36,5 +84,67 @@ describe("groupSessionSegments", () => {
       "session:anonymous:checkpoint-a:2",
       "anonymous:checkpoint-a:2",
     ]);
+  });
+
+  test("uses user prompt, then intent, then a shortened raw ID as deterministic titles", () => {
+    const sessions = groupSessionSegments([
+      { checkpointId: "c", index: 0, sessionId: "abcdefghijklmnop" },
+      { checkpointId: "b", index: 0, sessionId: "intent", intent: "  recorded intent  " },
+      { checkpointId: "a", index: 0, sessionId: "prompt", prompt: "  user prompt  " },
+    ]);
+
+    expect(sessions.map((session) => session.title)).toEqual([
+      "recorded intent",
+      "Session abcdefghijkl",
+      "user prompt",
+    ]);
+  });
+});
+
+describe("readLogicalSessions", () => {
+  test("globally groups checkpoints and preserves linked and detached worktree context", async () => {
+    const repo = await fixtureRepo();
+
+    const { sessions, warnings } = await readLogicalSessions(repo, 10);
+
+    expect(warnings).toEqual([]);
+    expect(sessions.map((session) => ({ id: session.id, title: session.title, checkpointCount: session.checkpointCount }))).toEqual([
+      { id: "session:shared", title: "Build the reader", checkpointCount: 2 },
+      { id: "session:other", title: "recorded intent", checkpointCount: 1 },
+      { id: `anonymous:${CP_B}:1`, title: `Unidentified session ${CP_B}:1`, checkpointCount: 1 },
+    ]);
+    expect(sessions[0].branchContexts).toEqual(expect.arrayContaining([
+      { ref: "main", worktreePath: expect.stringContaining(repo.split("/").pop()!) },
+      { ref: "linked", worktreePath: expect.stringMatching(/\/linked$/) },
+      { worktreePath: expect.stringMatching(/\/detached$/) },
+    ]));
+    expect(sessions[0].segments.map((segment) => segment.checkpointId)).toEqual([CP_A, CP_B]);
+  });
+
+  test("applies the request limit after grouping a session that spans checkpoints", async () => {
+    const repo = await fixtureRepo();
+
+    const { sessions } = await readLogicalSessions(repo, 1);
+
+    expect(sessions).toEqual([expect.objectContaining({ id: "session:shared", checkpointCount: 2 })]);
+  });
+
+  test("joins only the exact raw live session ID and sorts it first", async () => {
+    const repo = await fixtureRepo();
+    await mkdir(join(repo, ".git", "entire-sessions"), { recursive: true });
+    await writeFile(join(repo, ".git", "entire-sessions", "shared.json"), JSON.stringify({ session_id: "shared", phase: "active" }));
+    await writeFile(join(repo, ".git", "entire-sessions", "similar.json"), JSON.stringify({ session_id: " shared", phase: "active" }));
+
+    const { sessions } = await readLogicalSessions(repo, 10);
+
+    expect(sessions[0]).toEqual(expect.objectContaining({ id: "session:shared", status: "live" }));
+    expect(sessions.find((session) => session.id === "session:other")?.status).toBe("committed");
+  });
+
+  test("keeps a repository without origin local and parses a GitHub origin project identity", async () => {
+    const repo = await fixtureRepo();
+    await expect(readProject(repo)).resolves.toEqual({ name: "entire-view-logical-sessions-" + repo.split("entire-view-logical-sessions-")[1], repoRoot: repo });
+    await git(repo, ["remote", "add", "origin", "git@github.com:entire/view.git"]);
+    await expect(readProject(repo)).resolves.toEqual({ name: "view", repoRoot: repo, remote: { owner: "entire", name: "view" } });
   });
 });
