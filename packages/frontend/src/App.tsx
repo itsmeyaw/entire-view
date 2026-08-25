@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { ProjectShell, type ProjectShellProps } from "./ProjectShell";
+import { CanonicalSessionDetail } from "./CanonicalSessionDetail";
+import { fetchCanonicalSession } from "@/lib/api";
 
-function App(shellProps: Omit<ProjectShellProps, "navigate"> = {}) {
+function App(shellProps: Omit<ProjectShellProps, "navigate"> & { fetchCanonicalSession?: typeof fetchCanonicalSession } = {}) {
   const [path, setPath] = useState(window.location.pathname);
   useEffect(() => {
     const canonicalizeRoot = () => {
@@ -17,7 +19,9 @@ function App(shellProps: Omit<ProjectShellProps, "navigate"> = {}) {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
-  return <div data-route={path}><ProjectShell {...shellProps} navigate={(next) => { window.history.pushState({}, "", next); setPath(next); }} /></div>;
+  const navigate = (next: string) => { window.history.pushState({}, "", next); setPath(next); };
+  const match = path.match(/^\/sessions\/([^/]+)$/);
+  return <div data-route={path}>{match ? <CanonicalSessionDetail sessionId={decodeURIComponent(match[1])} fetchSession={shellProps.fetchCanonicalSession} onBack={() => navigate("/sessions")} /> : <ProjectShell {...shellProps} navigate={navigate} />}</div>;
 }
 
 export default App;

@@ -1,7 +1,7 @@
 import "../test-setup";
 import { afterEach, expect, test } from "bun:test";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import type { Project } from "@entire-view/lib";
+import type { CanonicalSession, Project } from "@entire-view/lib";
 import App from "./App";
 
 afterEach(() => {
@@ -42,4 +42,14 @@ test("uses client navigation and remains on Sessions after popstate back and for
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
   expect(page.container.firstElementChild?.getAttribute("data-route")).toBe("/sessions");
+});
+
+test("opens a direct stable logical Session URL and returns through browser history", async () => {
+  const detail: CanonicalSession = { sessionId: "stable", title: "Deep linked Session", checkpointCount: 1, agents: [], models: [], warnings: [], markers: [], transcript: { session: { checkpointId: "aaaaaaaaaaaa", index: 0 }, items: [], warnings: [] } };
+  window.location.href = "http://localhost/sessions/stable";
+  const page = render(<App {...shellProps} fetchCanonicalSession={() => Promise.resolve(detail)} />);
+  await page.findByRole("heading", { name: "Deep linked Session" });
+  expect(page.container.firstElementChild?.getAttribute("data-route")).toBe("/sessions/stable");
+  fireEvent.click(page.getByRole("button", { name: "Back to Sessions" }));
+  await page.findByRole("heading", { name: "Sessions" });
 });

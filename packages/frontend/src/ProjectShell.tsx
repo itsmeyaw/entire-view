@@ -105,7 +105,7 @@ export function ProjectShell({
         <Button variant="ghost" size="icon" aria-label={collapsed ? "Expand Project navigation" : "Collapse Project navigation"} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}</Button>
         {!collapsed && <Navigation navigate={navigate} />}
       </aside>
-      <main className="min-w-0 flex-1 p-4 sm:p-6"><h1 className="text-xl font-semibold">Sessions</h1><p className="mt-1 text-sm text-muted-foreground">Repository-wide logical sessions</p><SessionWarnings warnings={sessionWarnings} /><SessionList sessions={sessions} />{nextCursor && <Button className="mt-4" variant="outline" onClick={loadMore}>Load more sessions</Button>}</main>
+       <main className="min-w-0 flex-1 p-4 sm:p-6"><h1 className="text-xl font-semibold">Sessions</h1><p className="mt-1 text-sm text-muted-foreground">Repository-wide logical sessions</p><SessionWarnings warnings={sessionWarnings} /><SessionList sessions={sessions} navigate={navigate} />{nextCursor && <Button className="mt-4" variant="outline" onClick={loadMore}>Load more sessions</Button>}</main>
     </div>
   </div>;
 }
@@ -131,11 +131,12 @@ function branchContextLabel(session: LogicalSession): string | undefined {
   return session.branchContexts.map((context) => `${context.ref ?? "detached worktree"}${context.worktreePath ? " (worktree)" : ""}`).join(", ");
 }
 
-function SessionList({ sessions }: { sessions: LogicalSession[] | undefined }) {
+function SessionList({ sessions, navigate }: { sessions: LogicalSession[] | undefined; navigate: (path: string) => void }) {
   if (sessions === undefined) return <p className="mt-8 text-sm text-muted-foreground">Loading sessions…</p>;
   if (sessions.length === 0) return <p className="mt-8 text-sm text-muted-foreground">No committed sessions found.</p>;
   return <ul className="mt-6 divide-y rounded-lg border">{sessions.map((session) => {
     const branchContext = branchContextLabel(session);
-    return <li key={session.id}><button type="button" aria-label={`session ${session.title}`} className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left hover:bg-accent"><span className={`size-2 shrink-0 rounded-full ${session.status === "live" ? "bg-live live-dot" : "bg-committed"}`} aria-hidden /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{session.title}</span><span className="block truncate text-xs text-muted-foreground">{session.status === "live" ? "Live" : "Committed"}{session.degraded ? " · Degraded" : ""} · {session.agent ?? "Unknown agent"}{session.model ? ` · ${session.model}` : ""} · {session.checkpointCount} checkpoint{session.checkpointCount === 1 ? "" : "s"}</span>{branchContext && <span className="block truncate text-xs text-muted-foreground">Branch context: {branchContext}</span>}</span></button></li>;
+    const open = () => session.sessionId && navigate(`/sessions/${encodeURIComponent(session.sessionId)}`);
+    return <li key={session.id}><button type="button" aria-label={`session ${session.title}`} disabled={!session.sessionId} className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left hover:bg-accent disabled:opacity-60" onClick={open}><span className={`size-2 shrink-0 rounded-full ${session.status === "live" ? "bg-live live-dot" : "bg-committed"}`} aria-hidden /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{session.title}</span><span className="block truncate text-xs text-muted-foreground">{session.status === "live" ? "Live" : "Committed"}{session.degraded ? " · Degraded" : ""} · {session.agent ?? "Unknown agent"}{session.model ? ` · ${session.model}` : ""} · {session.checkpointCount} checkpoint{session.checkpointCount === 1 ? "" : "s"}</span>{branchContext && <span className="block truncate text-xs text-muted-foreground">Branch context: {branchContext}</span>}</span></button></li>;
   })}</ul>;
 }
