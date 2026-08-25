@@ -84,4 +84,18 @@ describe("run (CLI entry)", () => {
       expect(result.error).toBeUndefined();
     });
   });
+
+  test("uses ENTIRE_VIEW_PORT when no explicit port is supplied", async () => {
+    const previous = process.env.ENTIRE_VIEW_PORT;
+    process.env.ENTIRE_VIEW_PORT = "0";
+    const result = await run({ cwd: process.cwd() });
+    try {
+      expect(result.exitCode).toBe(0);
+      expect(result.server?.port).not.toBe(4517);
+    } finally {
+      result.server?.stop();
+      if (previous === undefined) delete process.env.ENTIRE_VIEW_PORT;
+      else process.env.ENTIRE_VIEW_PORT = previous;
+    }
+  });
 });

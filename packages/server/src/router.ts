@@ -26,10 +26,25 @@ import { readSnapshot, resolveRepoRoot } from "./reader";
 import { readBranchDetail } from "./reader/branch-detail";
 import { readLandingCommit } from "./reader/git-context";
 import { readSessionTranscript } from "./reader/sessions";
+import { readLogicalSessions, readProject } from "./reader/project-sessions";
 import { createChangeStream } from "./watch";
 import { buildEditorCommand, resolveRepoFile } from "./open-file";
 
 export const appRouter = router({
+  /** The one local Project served by this process; repository switching is absent by design. */
+  project: publicProcedure.query(async ({ ctx }) => {
+    const repoRoot = (await resolveRepoRoot(ctx.repoDir)) ?? ctx.repoDir;
+    return readProject(repoRoot);
+  }),
+
+  /** Bounded repository-wide logical Session index. */
+  sessions: publicProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(200).default(100), cursor: z.string().min(1).optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const repoRoot = (await resolveRepoRoot(ctx.repoDir)) ?? ctx.repoDir;
+      return readLogicalSessions(repoRoot, input);
+    }),
+
   /** The current whole-repo snapshot (was `GET /api/snapshot`). */
   snapshot: publicProcedure.query(({ ctx }) => readSnapshot(ctx.repoDir)),
 

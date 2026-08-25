@@ -32,6 +32,7 @@ import {
 } from "./transcript";
 
 const CHECKPOINTS_BRANCH = "entire/checkpoints/v1";
+const GIT_READ_CONCURRENCY = 4;
 
 /** Record + unit separators for machine-parsing `git log` output. */
 const RS = "\x1e";
@@ -51,7 +52,7 @@ async function runGit(repoRoot: string, args: string[]): Promise<GitResult> {
     const proc = Bun.spawn(["git", ...args], {
       cwd: repoRoot,
       stdout: "pipe",
-      stderr: "pipe",
+      stderr: "ignore",
     });
     const [stdout, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
@@ -137,10 +138,9 @@ export function parseSessionMetadata(
   }
   if (!isRecord(parsed)) return undefined;
 
-  const checkpointId =
-    typeof parsed.checkpoint_id === "string" && parsed.checkpoint_id.length > 0
-      ? parsed.checkpoint_id
-      : shardId;
+  // The tree location is authoritative: metadata can be partially written or
+  // contradictory, but it cannot relocate a segment outside the shard read.
+  const checkpointId = shardId;
 
   const session: Session = { checkpointId, index };
 
@@ -151,6 +151,13 @@ export function parseSessionMetadata(
   }
   if (typeof parsed.strategy === "string") session.strategy = parsed.strategy;
   if (typeof parsed.created_at === "string") session.createdAt = parsed.created_at;
+  for (const field of ["first_prompt", "initial_prompt", "last_prompt", "prompt"] as const) {
+    if (typeof parsed[field] === "string" && parsed[field].trim()) {
+      session.prompt = parsed[field].trim();
+      break;
+    }
+  }
+  if (typeof parsed.intent === "string" && parsed.intent.trim()) session.intent = parsed.intent.trim();
   if (Array.isArray(parsed.files_touched)) {
     session.filesTouched = parsed.files_touched.filter(
       (f): f is string => typeof f === "string",
@@ -220,6 +227,26 @@ async function readSessionMeta(
   return parseSessionMetadata(res.stdout, checkpointId, index);
 }
 
+async function mapWithConcurrency<T, R>(
+  values: T[],
+  map: (value: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(values.length);
+  let next = 0;
+  await Promise.all(
+    Array.from(
+      { length: Math.min(GIT_READ_CONCURRENCY, values.length) },
+      async () => {
+        while (next < values.length) {
+          const index = next++;
+          results[index] = await map(values[index]);
+        }
+      },
+    ),
+  );
+  return results;
+}
+
 /** The lanes discovered for a repo, plus any snapshot-level warnings. */
 export interface ReadSessionsResult {
   sessions: Session[];
@@ -248,8 +275,11 @@ export async function readSessions(
   }
 
   const sessions: Session[] = [];
-  for (const index of indices) {
-    const session = await readSessionMeta(repoRoot, checkpointId, index);
+  const parsed = await mapWithConcurrency(indices, async (index) => ({
+    index,
+    session: await readSessionMeta(repoRoot, checkpointId, index),
+  }));
+  for (const { index, session } of parsed) {
     if (session) {
       sessions.push(session);
     } else {
@@ -305,6 +335,15 @@ export async function enrichLanesWithSessions(
   lanes: Lane[],
 ): Promise<string[]> {
   const warnings: string[] = [];
+  const sessionsByCheckpoint = new Map<string, Promise<ReadSessionsResult>>();
+  const readCheckpointSessions = (checkpointId: string) => {
+    let result = sessionsByCheckpoint.get(checkpointId);
+    if (!result) {
+      result = readSessions(repoRoot, checkpointId);
+      sessionsByCheckpoint.set(checkpointId, result);
+    }
+    return result;
+  };
   for (const lane of lanes) {
     // Prefer scanning the branch for all its checkpoints; fall back to the
     // lane's latest checkpoint when the branch yields none (or isn't scannable).
@@ -318,11 +357,10 @@ export async function enrichLanesWithSessions(
     if (checkpointIds.length === 0) continue;
 
     const allSessions: Session[] = [];
-    for (const checkpointId of checkpointIds) {
-      const { sessions, warnings: sessionWarnings } = await readSessions(
-        repoRoot,
-        checkpointId,
-      );
+    const results = await mapWithConcurrency(checkpointIds, (checkpointId) =>
+      readCheckpointSessions(checkpointId),
+    );
+    for (const { sessions, warnings: sessionWarnings } of results) {
       allSessions.push(...sessions);
       if (sessionWarnings.length > 0) {
         lane.warnings = [...(lane.warnings ?? []), ...sessionWarnings];

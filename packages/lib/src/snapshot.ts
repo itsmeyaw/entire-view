@@ -433,6 +433,9 @@ export interface Session {
   attribution?: Attribution;
   /** Per-session soft-degradation flags (unparseable/unknown metadata). */
   warnings?: string[];
+  /** Best-effort recorded prompt/intent metadata for deterministic display titles. */
+  prompt?: string;
+  intent?: string;
 }
 
 /** Discriminant for the ordered blocks that make up a chat-style transcript. */
@@ -569,6 +572,37 @@ export interface LiveSession {
   filesTouched?: string[];
   /** Live cumulative token usage for the session (`token_usage`), when present. */
   tokenUsage?: TokenUsage;
+}
+
+/** The fixed local repository identity shown by the Project shell. */
+export interface Project {
+  name: string;
+  repoRoot: string;
+  remote?: { owner: string; name: string };
+}
+
+/** A ref that reaches a logical session, plus its checked-out worktree when known. */
+export interface BranchContext {
+  /** Short local or remote ref name; absent for a detached worktree. */
+  ref?: string;
+  /** Absolute worktree path when this context is checked out locally. */
+  worktreePath?: string;
+}
+
+/** A repository-wide projection of one or more checkpoint-scoped segments. */
+export interface LogicalSession {
+  /** Exact session ID, or the stable `checkpointId:index` anonymous identity. */
+  id: string;
+  /** Original non-empty entire session id; absent for anonymous segments. */
+  sessionId?: string;
+  title: string;
+  agent?: string;
+  model?: string;
+  branchContexts: BranchContext[];
+  checkpointCount: number;
+  status: "committed" | "live";
+  degraded: boolean;
+  segments: Session[];
 }
 
 /* === end #7 live sessions block ========================================== */
