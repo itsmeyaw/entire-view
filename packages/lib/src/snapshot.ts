@@ -623,6 +623,29 @@ export interface LogicalSession {
   segments: Session[];
 }
 
+/** A checkpoint boundary projected onto a canonical logical-session transcript. */
+export interface SessionTimelineMarker {
+  kind: "checkpoint" | "landing-commit";
+  checkpointId: string;
+  /** The item index after which this marker belongs, when the boundary is known. */
+  afterItem: number;
+  /** False means the reader retained the marker but could not prove its position. */
+  positioned: boolean;
+  label: string;
+}
+
+/** One independently inspectable, committed logical Session. */
+export interface CanonicalSession {
+  sessionId: string;
+  title: string;
+  transcript: Transcript;
+  markers: SessionTimelineMarker[];
+  checkpointCount: number;
+  agents: string[];
+  models: string[];
+  warnings: string[];
+}
+
 /* === end #7 live sessions block ========================================== */
 
 /* ==========================================================================
