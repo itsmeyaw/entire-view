@@ -144,6 +144,32 @@ export interface LogicalSessionsQuery {
   cursor?: string;
 }
 
+function pageLogicalSessions(logical: LogicalSession[], warnings: string[], limit: number, cursor: string | undefined) {
+  const start = cursor === undefined ? 0 : Math.max(0, logical.findIndex((session) => session.id === cursor) + 1);
+  const sessions = logical.slice(start, start + Math.max(1, limit));
+  const nextCursor = start + sessions.length < logical.length ? sessions.at(-1)?.id : undefined;
+  return { sessions, warnings, ...(nextCursor ? { nextCursor } : {}) };
+}
+
+function mergeLiveSessions(logical: LogicalSession[], live: Awaited<ReturnType<typeof readLiveSessions>>["live"]): LogicalSession[] {
+  const committedBySessionId = new Map(logical.flatMap((item) => item.sessionId ? [[item.sessionId, item] as const] : []));
+  for (const liveSession of live) {
+    const branchContexts = deduplicateContexts([
+      ...(liveSession.branch ? [{ ref: liveSession.branch, ...(liveSession.worktreePath ? { worktreePath: liveSession.worktreePath } : {}) }] : liveSession.worktreePath ? [{ worktreePath: liveSession.worktreePath }] : []),
+    ]);
+    const committed = committedBySessionId.get(liveSession.sessionId);
+    if (committed) {
+      committed.status = "live";
+      committed.title = liveSession.lastPrompt?.trim() || committed.title;
+      committed.agent ??= liveSession.agentType;
+      committed.branchContexts = deduplicateContexts([...committed.branchContexts, ...branchContexts]);
+      continue;
+    }
+    logical.push({ id: `session:${liveSession.sessionId}`, sessionId: liveSession.sessionId, title: liveSession.lastPrompt?.trim() || `Live session ${liveSession.sessionId.slice(0, 12)}`, agent: liveSession.agentType, branchContexts, checkpointCount: liveSession.checkpointCount ?? 0, status: "live", degraded: true, segments: [] });
+  }
+  return logical.sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+}
+
 /** Bounded, fail-soft global committed-session projection across all refs. */
 export async function readLogicalSessions(
   repoRoot: string,
@@ -151,8 +177,10 @@ export async function readLogicalSessions(
 ): Promise<{ sessions: LogicalSession[]; warnings: string[]; nextCursor?: string }> {
   const { limit = 100, cursor } = typeof query === "number" ? { limit: query } : query;
   const warnings: string[] = [];
+  const liveResult = await readLiveSessions(repoRoot);
+  warnings.push(...liveResult.warnings);
   const refs = await git(repoRoot, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags"]);
-  if (refs === undefined) return { sessions: [], warnings: ["unable to read repository history"] };
+  if (refs === undefined) return pageLogicalSessions(mergeLiveSessions([], liveResult.live), [...warnings, "unable to read repository history"], limit, cursor);
   const allRefs = refs.split("\n").filter(Boolean);
   const productRefs = allRefs.filter((ref) =>
     (ref.startsWith("refs/heads/") || ref.startsWith("refs/remotes/")) && !isInternalRef(shortRef(ref)),
@@ -164,12 +192,12 @@ export async function readLogicalSessions(
   const worktreeOutput = await git(repoRoot, ["worktree", "list", "--porcelain"]);
   const worktrees = worktreeOutput === undefined ? [] : parseWorktrees(worktreeOutput);
   const targets = [...new Set([...productRefs, ...commitBearingTags, ...worktrees.map((worktree) => worktree.head)])];
-  if (targets.length === 0) return { sessions: [], warnings };
+  if (targets.length === 0) return pageLogicalSessions(mergeLiveSessions([], liveResult.live), warnings, limit, cursor);
   const checkpointIds: string[] = [];
   const seen = new Set<string>();
   const checkpointCommits = new Map<string, Set<string>>();
   const log = await git(repoRoot, ["log", `--format=%H${FIELD_SEPARATOR}%B${RS}`, ...targets]);
-  if (log === undefined) return { sessions: [], warnings: ["unable to read repository history"] };
+  if (log === undefined) return pageLogicalSessions(mergeLiveSessions([], liveResult.live), [...warnings, "unable to read repository history"], limit, cursor);
   for (const record of log.split(RS)) {
     const [rawCommit, body] = record.split(FIELD_SEPARATOR, 2);
     const commit = rawCommit?.trim();
@@ -203,36 +231,5 @@ export async function readLogicalSessions(
     warnings.push(...result.warnings);
   }
   const logical = groupSessionSegments(segments, contexts);
-  const { live, warnings: liveWarnings } = await readLiveSessions(repoRoot);
-  warnings.push(...liveWarnings);
-  const committedBySessionId = new Map(logical.flatMap((item) => item.sessionId ? [[item.sessionId, item] as const] : []));
-  for (const liveSession of live) {
-    const branchContexts = deduplicateContexts([
-      ...(liveSession.branch ? [{ ref: liveSession.branch, ...(liveSession.worktreePath ? { worktreePath: liveSession.worktreePath } : {}) }] : liveSession.worktreePath ? [{ worktreePath: liveSession.worktreePath }] : []),
-    ]);
-    const committed = committedBySessionId.get(liveSession.sessionId);
-    if (committed) {
-      committed.status = "live";
-      committed.title = liveSession.lastPrompt?.trim() || committed.title;
-      committed.agent ??= liveSession.agentType;
-      committed.branchContexts = deduplicateContexts([...committed.branchContexts, ...branchContexts]);
-      continue;
-    }
-    logical.push({
-      id: `session:${liveSession.sessionId}`,
-      sessionId: liveSession.sessionId,
-      title: liveSession.lastPrompt?.trim() || `Live session ${liveSession.sessionId.slice(0, 12)}`,
-      agent: liveSession.agentType,
-      branchContexts,
-      checkpointCount: liveSession.checkpointCount ?? 0,
-      status: "live",
-      degraded: true,
-      segments: [],
-    });
-  }
-  logical.sort((a, b) => Number(b.status === "live") - Number(a.status === "live") || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
-  const start = cursor === undefined ? 0 : Math.max(0, logical.findIndex((session) => session.id === cursor) + 1);
-  const sessions = logical.slice(start, start + Math.max(1, limit));
-  const nextCursor = start + sessions.length < logical.length ? sessions.at(-1)?.id : undefined;
-  return { sessions, warnings, ...(nextCursor ? { nextCursor } : {}) };
+  return pageLogicalSessions(mergeLiveSessions(logical, liveResult.live), warnings, limit, cursor);
 }

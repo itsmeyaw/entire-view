@@ -171,6 +171,20 @@ describe("readLogicalSessions", () => {
     }));
   });
 
+  test("keeps a live-only session visible before the repository has a commit", async () => {
+    const repo = await mkdtemp(join(tmpdir(), "entire-view-live-only-"));
+    repos.push(repo);
+    await git(repo, ["init", "-q", "-b", "main"]);
+    await mkdir(join(repo, ".git", "entire-sessions"), { recursive: true });
+    await writeFile(join(repo, ".git", "entire-sessions", "before-first-commit.json"), JSON.stringify({
+      session_id: "before-first-commit", last_prompt: "Initial live work", phase: "active",
+    }));
+
+    await expect(readLogicalSessions(repo, 10)).resolves.toEqual(expect.objectContaining({
+      sessions: [expect.objectContaining({ id: "session:before-first-commit", status: "live", segments: [] })],
+    }));
+  });
+
   test("includes a checkpoint reachable only from a tag", async () => {
     const repo = await fixtureRepo();
     await git(repo, ["checkout", "-qb", "tag-only"]);
