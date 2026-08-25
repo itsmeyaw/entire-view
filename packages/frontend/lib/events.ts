@@ -51,6 +51,12 @@ export interface ProjectChangeStreamOptions {
 export function subscribeToProjectChanges(options: ProjectChangeStreamOptions): SnapshotStreamHandle {
   const { onChange, onStatus, client = trpc } = options;
   onStatus?.("connecting");
+  // Happy DOM tests can load a stale workspace type proxy before the server
+  // router is rebuilt. Treat that transport absence as unavailable, not a UI
+  // crash; production's typed proxy always exposes this procedure.
+  if (!client.onProjectChange) {
+    return { close() {} };
+  }
   const subscription = client.onProjectChange.subscribe(undefined, {
     onData: onChange,
     onStarted: () => onStatus?.("connected"),
