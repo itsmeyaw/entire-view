@@ -1,6 +1,6 @@
 import "../test-setup";
 import { afterEach, expect, test } from "bun:test";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { CanonicalSession, Project } from "@entire-view/lib";
 import App from "./App";
 
@@ -44,12 +44,32 @@ test("uses client navigation and remains on Sessions after popstate back and for
   expect(page.container.firstElementChild?.getAttribute("data-route")).toBe("/sessions");
 });
 
+test("restores Session search and filters from a direct URL and browser history", async () => {
+  const requests: unknown[] = [];
+  const fetchSessions = (input = {}) => {
+    requests.push(input);
+    return Promise.resolve({ sessions: [], warnings: [] });
+  };
+  window.location.href = "http://localhost/sessions?q=reader&branch=main&agent=Claude&model=opus";
+  const page = render(<App {...shellProps} fetchSessions={fetchSessions} />);
+
+  await page.findByText("No committed sessions found.");
+  expect(requests[0]).toEqual({ search: "reader", branches: ["main"], agents: ["Claude"], models: ["opus"] });
+
+  await act(async () => {
+    window.history.pushState({}, "", "/sessions?q=other&branch=feature");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await waitFor(() => expect(requests).toContainEqual({ search: "other", branches: ["feature"] }));
+});
+
 test("opens a direct stable logical Session URL and returns through browser history", async () => {
   const detail: CanonicalSession = { sessionId: "stable", title: "Deep linked Session", checkpointCount: 1, agents: [], models: [], warnings: [], markers: [], transcript: { session: { checkpointId: "aaaaaaaaaaaa", index: 0 }, items: [], warnings: [] } };
-  window.location.href = "http://localhost/sessions/stable";
+  window.location.href = "http://localhost/sessions/stable?q=reader&branch=main";
   const page = render(<App {...shellProps} fetchCanonicalSession={() => Promise.resolve(detail)} />);
   await page.findByRole("heading", { name: "Deep linked Session" });
-  expect(page.container.firstElementChild?.getAttribute("data-route")).toBe("/sessions/stable");
+  expect(page.container.firstElementChild?.getAttribute("data-route")).toBe("/sessions/stable?q=reader&branch=main");
   fireEvent.click(page.getByRole("button", { name: "Back to Sessions" }));
   await page.findByRole("heading", { name: "Sessions" });
+  expect(window.location.search).toBe("?q=reader&branch=main");
 });

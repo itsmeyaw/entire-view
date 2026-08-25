@@ -31,7 +31,11 @@ async function fixtureRepo(): Promise<string> {
   await git(repo, ["merge", "--no-ff", "-qm", "merge feature", "feature/sessions"]);
 
   await git(repo, ["checkout", "--orphan", "entire/checkpoints/v1"]);
-  for (const [checkpoint, metadata] of [[CP_A, [{ session_id: "shared", checkpoint_id: "malformed", first_prompt: "  Build the reader  " }, { session_id: "other", intent: "recorded intent" }]], [CP_B, [{ session_id: "shared", prompt: "later prompt" }, {}]]]) {
+  const checkpointMetadata: [string, Record<string, unknown>[]][] = [
+    [CP_A, [{ session_id: "shared", checkpoint_id: "malformed", first_prompt: "  Build the reader  ", agent: "Claude", model: "opus" }, { session_id: "other", intent: "recorded intent" }]],
+    [CP_B, [{ session_id: "shared", prompt: "later prompt" }, {}]],
+  ];
+  for (const [checkpoint, metadata] of checkpointMetadata) {
     for (const [index, value] of metadata.entries()) {
       const dir = join(repo, checkpoint.slice(0, 2), checkpoint.slice(2), String(index));
       await mkdir(dir, { recursive: true });
@@ -139,6 +143,67 @@ describe("readLogicalSessions", () => {
     expect(first.sessions).toEqual([expect.objectContaining({ id: "session:shared", checkpointCount: 2 })]);
     expect(first.nextCursor).toBe("session:shared");
     expect(second.sessions).toEqual([expect.objectContaining({ id: "session:other", checkpointCount: 1 })]);
+  });
+
+  test("searches server-side metadata and composes branch, agent, and model filters", async () => {
+    const repo = await fixtureRepo();
+
+    await expect(readLogicalSessions(repo, { limit: 10, search: "shared" })).resolves.toEqual(expect.objectContaining({
+      sessions: [expect.objectContaining({ id: "session:shared" })],
+    }));
+    await expect(readLogicalSessions(repo, { limit: 10, search: CP_B })).resolves.toEqual(expect.objectContaining({
+      sessions: expect.arrayContaining([
+        expect.objectContaining({ id: "session:shared" }),
+        expect.objectContaining({ id: `anonymous:${CP_B}:1` }),
+      ]),
+    }));
+    await expect(readLogicalSessions(repo, { limit: 10, search: "recorded intent" })).resolves.toEqual(expect.objectContaining({
+      sessions: [expect.objectContaining({ id: "session:other" })],
+    }));
+    for (const search of ["Claude", "opus", "feature/sessions"]) {
+      await expect(readLogicalSessions(repo, { limit: 10, search })).resolves.toEqual(expect.objectContaining({
+        sessions: expect.arrayContaining([expect.objectContaining({ id: "session:shared" })]),
+      }));
+    }
+    await expect(readLogicalSessions(repo, {
+      limit: 10,
+      branches: ["feature/sessions"],
+      agents: ["claude"],
+      models: ["opus"],
+    })).resolves.toEqual(expect.objectContaining({
+      sessions: [expect.objectContaining({ id: "session:shared" })],
+    }));
+  });
+
+  test("keeps filtered cursor pages disjoint at their boundary", async () => {
+    const repo = await fixtureRepo();
+
+    const first = await readLogicalSessions(repo, { limit: 1, branches: ["main"] });
+    const second = await readLogicalSessions(repo, { limit: 1, branches: ["main"], cursor: first.nextCursor });
+
+    expect(first.sessions[0]?.id).not.toBe(second.sessions[0]?.id);
+    expect([...first.sessions, ...second.sessions].map((session) => session.id)).toEqual([
+      "session:shared",
+      "session:other",
+    ]);
+  });
+
+  test("returns an explicit empty page when a cursor is no longer in the filtered result", async () => {
+    const repo = await fixtureRepo();
+
+    await expect(readLogicalSessions(repo, { limit: 1, branches: ["main"], cursor: "session:missing" })).resolves.toEqual({
+      sessions: [],
+      warnings: ["session cursor is no longer available"],
+    });
+  });
+
+  test("keeps anonymous segments filterable by Branch Context and returns empty matches honestly", async () => {
+    const repo = await fixtureRepo();
+
+    await expect(readLogicalSessions(repo, { limit: 10, branches: ["main"], search: CP_B })).resolves.toEqual(expect.objectContaining({
+      sessions: expect.arrayContaining([expect.objectContaining({ id: `anonymous:${CP_B}:1`, degraded: true })]),
+    }));
+    await expect(readLogicalSessions(repo, { limit: 10, search: "does-not-exist" })).resolves.toEqual(expect.objectContaining({ sessions: [] }));
   });
 
   test("joins only the exact raw live session ID and sorts it first", async () => {

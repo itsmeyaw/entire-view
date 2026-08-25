@@ -41,7 +41,14 @@ export const appRouter = router({
 
   /** Bounded repository-wide logical Session index. */
   sessions: publicProcedure
-    .input(z.object({ limit: z.number().int().min(1).max(200).default(100), cursor: z.string().min(1).optional() }).optional())
+    .input(z.object({
+      limit: z.number().int().min(1).max(200).default(100),
+      cursor: z.string().min(1).optional(),
+      search: z.string().trim().min(1).max(500).optional(),
+      branches: z.array(z.string().trim().min(1).max(500)).max(50).optional(),
+      agents: z.array(z.string().trim().min(1).max(500)).max(50).optional(),
+      models: z.array(z.string().trim().min(1).max(500)).max(50).optional(),
+    }).optional())
     .query(async ({ ctx, input }) => {
       const repoRoot = (await resolveRepoRoot(ctx.repoDir)) ?? ctx.repoDir;
       return readLogicalSessions(repoRoot, input);

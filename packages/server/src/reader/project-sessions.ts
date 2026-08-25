@@ -142,10 +142,68 @@ export interface LogicalSessionsQuery {
   limit?: number;
   /** Last returned logical-session identity; the following page begins after it. */
   cursor?: string;
+  /** Case-insensitive server-side match across the session read model. */
+  search?: string;
+  /** Branch Context filters. Values within a filter are alternatives. */
+  branches?: string[];
+  agents?: string[];
+  models?: string[];
+}
+
+function normalized(values: (string | undefined)[]): string[] {
+  return values.flatMap((value) => {
+    const normalizedValue = value?.trim().toLocaleLowerCase();
+    return normalizedValue ? [normalizedValue] : [];
+  });
+}
+
+function includesAllFilters(values: (string | undefined)[], filters: string[] | undefined): boolean {
+  const requested = normalized(filters ?? []);
+  return requested.length === 0 || requested.some((filter) => normalized(values).includes(filter));
+}
+
+function matchesLogicalSession(session: LogicalSession, query: LogicalSessionsQuery): boolean {
+  if (!includesAllFilters(
+    [session.agent, ...session.segments.map((segment) => segment.agent)],
+    query.agents,
+  )) return false;
+  if (!includesAllFilters(
+    [session.model, ...session.segments.map((segment) => segment.model)],
+    query.models,
+  )) return false;
+  if (!includesAllFilters(
+    session.branchContexts.flatMap((context) => [context.ref, context.worktreePath]),
+    query.branches,
+  )) return false;
+
+  const search = query.search?.trim().toLocaleLowerCase();
+  if (!search) return true;
+  return normalized([
+    session.id,
+    session.sessionId,
+    session.title,
+    session.agent,
+    session.model,
+    ...session.branchContexts.flatMap((context) => [context.ref, context.worktreePath]),
+    ...session.segments.flatMap((segment) => [
+      segment.checkpointId,
+      segment.sessionId,
+      segment.prompt,
+      segment.intent,
+      segment.agent,
+      segment.model,
+    ]),
+  ]).some((value) => value.includes(search));
+}
+
+function filterLogicalSessions(logical: LogicalSession[], query: number | LogicalSessionsQuery): LogicalSession[] {
+  return typeof query === "number" ? logical : logical.filter((session) => matchesLogicalSession(session, query));
 }
 
 function pageLogicalSessions(logical: LogicalSession[], warnings: string[], limit: number, cursor: string | undefined) {
-  const start = cursor === undefined ? 0 : Math.max(0, logical.findIndex((session) => session.id === cursor) + 1);
+  const cursorIndex = cursor === undefined ? undefined : logical.findIndex((session) => session.id === cursor);
+  if (cursorIndex === -1) return { sessions: [], warnings: [...warnings, "session cursor is no longer available"] };
+  const start = cursorIndex === undefined ? 0 : cursorIndex + 1;
   const sessions = logical.slice(start, start + Math.max(1, limit));
   const nextCursor = start + sessions.length < logical.length ? sessions.at(-1)?.id : undefined;
   return { sessions, warnings, ...(nextCursor ? { nextCursor } : {}) };
@@ -180,7 +238,7 @@ export async function readLogicalSessions(
   const liveResult = await readLiveSessions(repoRoot);
   warnings.push(...liveResult.warnings);
   const refs = await git(repoRoot, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags"]);
-  if (refs === undefined) return pageLogicalSessions(mergeLiveSessions([], liveResult.live), [...warnings, "unable to read repository history"], limit, cursor);
+  if (refs === undefined) return pageLogicalSessions(filterLogicalSessions(mergeLiveSessions([], liveResult.live), query), [...warnings, "unable to read repository history"], limit, cursor);
   const allRefs = refs.split("\n").filter(Boolean);
   const productRefs = allRefs.filter((ref) =>
     (ref.startsWith("refs/heads/") || ref.startsWith("refs/remotes/")) && !isInternalRef(shortRef(ref)),
@@ -192,12 +250,12 @@ export async function readLogicalSessions(
   const worktreeOutput = await git(repoRoot, ["worktree", "list", "--porcelain"]);
   const worktrees = worktreeOutput === undefined ? [] : parseWorktrees(worktreeOutput);
   const targets = [...new Set([...productRefs, ...commitBearingTags, ...worktrees.map((worktree) => worktree.head)])];
-  if (targets.length === 0) return pageLogicalSessions(mergeLiveSessions([], liveResult.live), warnings, limit, cursor);
+  if (targets.length === 0) return pageLogicalSessions(filterLogicalSessions(mergeLiveSessions([], liveResult.live), query), warnings, limit, cursor);
   const checkpointIds: string[] = [];
   const seen = new Set<string>();
   const checkpointCommits = new Map<string, Set<string>>();
   const log = await git(repoRoot, ["log", `--format=%H${FIELD_SEPARATOR}%B${RS}`, ...targets]);
-  if (log === undefined) return pageLogicalSessions(mergeLiveSessions([], liveResult.live), [...warnings, "unable to read repository history"], limit, cursor);
+  if (log === undefined) return pageLogicalSessions(filterLogicalSessions(mergeLiveSessions([], liveResult.live), query), [...warnings, "unable to read repository history"], limit, cursor);
   for (const record of log.split(RS)) {
     const [rawCommit, body] = record.split(FIELD_SEPARATOR, 2);
     const commit = rawCommit?.trim();
@@ -231,5 +289,5 @@ export async function readLogicalSessions(
     warnings.push(...result.warnings);
   }
   const logical = groupSessionSegments(segments, contexts);
-  return pageLogicalSessions(mergeLiveSessions(logical, liveResult.live), warnings, limit, cursor);
+  return pageLogicalSessions(filterLogicalSessions(mergeLiveSessions(logical, liveResult.live), query), warnings, limit, cursor);
 }

@@ -35,7 +35,15 @@ export async function fetchDiagnostics(): Promise<ProjectDiagnostics> {
   return trpc.diagnostics.query();
 }
 
-export async function fetchLogicalSessions(input: { cursor?: string } = {}): Promise<{
+export type LogicalSessionsRequest = {
+  cursor?: string;
+  search?: string;
+  branches?: string[];
+  agents?: string[];
+  models?: string[];
+};
+
+export async function fetchLogicalSessions(input: LogicalSessionsRequest = {}): Promise<{
   sessions: LogicalSession[];
   warnings: string[];
   nextCursor?: string;

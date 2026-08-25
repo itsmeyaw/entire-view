@@ -23,6 +23,10 @@ async function createFixture(repo: string): Promise<void> {
   await writeFile(join(shard, "0", "metadata.json"), JSON.stringify({ session_id: "browser-session", first_prompt: "Verify compiled Sessions", agent: "Claude", model: "opus", created_at: "2026-01-01T10:00:00.000Z", files_touched: ["src/app.ts"], token_usage: { input_tokens: 8, output_tokens: 2 } }));
   await writeFile(join(shard, "0", "full.jsonl"), `${JSON.stringify({ type: "user", timestamp: "2026-01-01T10:00:00.000Z", message: { role: "user", content: [{ type: "text", text: "Verify the canonical transcript" }] } })}\n${JSON.stringify({ type: "assistant", timestamp: "2026-01-01T10:01:00.000Z", message: { role: "assistant", content: [{ type: "text", text: "Canonical response" }] } })}\n`);
   await writeFile(join(shard, "1", "metadata.json"), JSON.stringify({ intent: "Anonymous fixture" }));
+  for (let index = 2; index < 102; index += 1) {
+    await mkdir(join(shard, String(index)), { recursive: true });
+    await writeFile(join(shard, String(index), "metadata.json"), JSON.stringify({ session_id: `browser-page-${index}`, first_prompt: `Browser page ${String(index).padStart(3, "0")}`, agent: "Claude", model: "opus" }));
+  }
   await run("git", ["add", "."], repo);
   await run("git", ["commit", "-qm", "checkpoint data"], repo);
   await run("git", ["checkout", "-q", "main"], repo);
@@ -39,17 +43,30 @@ test("compiled binary embeds the Project Sessions SPA with responsive history-sa
     await expect.poll(() => output.match(/http:\/\/127\.0\.0\.1:(\d+)\//)?.[1], { timeout: 20_000 }).toBeTruthy();
     const baseURL = `http://127.0.0.1:${output.match(/http:\/\/127\.0\.0\.1:(\d+)\//)?.[1]}`;
     const project = await request.get(`${baseURL}/trpc/project?input=${encodeURIComponent(JSON.stringify({ json: null }))}`);
-    const sessions = await request.get(`${baseURL}/trpc/sessions?input=${encodeURIComponent(JSON.stringify({ json: { limit: 10 } }))}`);
+    const sessions = await request.get(`${baseURL}/trpc/sessions?input=${encodeURIComponent(JSON.stringify({ json: { limit: 200 } }))}`);
     expect(project.ok()).toBeTruthy();
     expect(sessions.ok()).toBeTruthy();
     await expect(project.json()).resolves.toEqual(expect.objectContaining({ result: expect.objectContaining({ data: expect.objectContaining({ name: expect.stringContaining("entire-view-browser-") }) }) }));
-    await expect(sessions.json()).resolves.toEqual(expect.objectContaining({ result: expect.objectContaining({ data: expect.objectContaining({ sessions: expect.arrayContaining([expect.objectContaining({ title: "Verify compiled Sessions", status: "committed", checkpointCount: 1 })]) }) }) }));
+    await expect(sessions.json()).resolves.toEqual(expect.objectContaining({ result: expect.objectContaining({ data: expect.objectContaining({ sessions: expect.arrayContaining([expect.objectContaining({ title: "Browser page 002", status: "committed", checkpointCount: 1 })]) }) }) }));
     await page.goto(`${baseURL}/sessions`);
     await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Load more sessions" })).toBeVisible();
+    await page.getByRole("button", { name: "Load more sessions" }).click();
+    await expect(page).toHaveURL(/cursor=/);
+    const loadedSessionCount = await page.locator('button[aria-label^="session "]').count();
+    const copiedSessionsURL = page.url();
+    await page.goto(copiedSessionsURL);
+    await expect(page.getByRole("button", { name: /session browser page 101/i })).toBeVisible();
+    await expect(page.locator('button[aria-label^="session "]')).toHaveCount(loadedSessionCount);
+    await page.getByRole("textbox", { name: "Branch Context" }).fill("main");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(page).toHaveURL(/branch=main/);
+    await page.getByRole("searchbox", { name: "Search Sessions" }).fill("Verify compiled Sessions");
+    await page.getByRole("button", { name: "Apply filters" }).click();
     await expect(page.getByRole("button", { name: /session verify compiled sessions/i })).toContainText("Branch context: main (worktree)");
     await expect(page.getByRole("button", { name: /session verify compiled sessions/i })).toContainText("Committed · Claude · opus · 1 checkpoint");
     await page.getByRole("button", { name: /session verify compiled sessions/i }).click();
-    await expect(page).toHaveURL(/\/sessions\/browser-session$/);
+    await expect(page).toHaveURL(/\/sessions\/browser-session\?q=Verify\+compiled\+Sessions&branch=main$/);
     await expect(page.getByRole("heading", { name: "Verify compiled Sessions" })).toBeVisible();
     await expect(page.getByText("Verify the canonical transcript")).toBeVisible();
     await expect(page.getByText("Canonical response")).toBeVisible();
@@ -60,6 +77,7 @@ test("compiled binary embeds the Project Sessions SPA with responsive history-sa
     await expect(page.locator("script[src]")).toHaveCount(1);
     await expect(page.locator("script[src]").first()).toHaveAttribute("src", /\/assets\//);
     await page.getByRole("button", { name: "Back to Sessions" }).click();
+    await page.getByRole("button", { name: "Clear filters" }).click();
     await expect(page.getByRole("button", { name: "Collapse Project navigation" })).toBeVisible();
     await page.getByRole("button", { name: "Open diagnostics" }).click();
     await expect(page.getByRole("dialog", { name: "Project diagnostics" })).toContainText("Repository");
