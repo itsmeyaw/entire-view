@@ -12,6 +12,7 @@
 
 import type {
   BranchDetail,
+  CanonicalSession,
   DomainSnapshot,
   LandingCommit,
   LogicalSession,
@@ -40,6 +41,11 @@ export async function fetchLogicalSessions(input: { cursor?: string } = {}): Pro
   nextCursor?: string;
 }> {
   return trpc.sessions.query({ limit: 100, ...input });
+}
+
+/** Fetch one committed logical Session by its stable repository-wide ID. */
+export async function fetchCanonicalSession(sessionId: string): Promise<CanonicalSession | undefined> {
+  return (await trpc.canonicalSession.query({ sessionId })) ?? undefined;
 }
 
 /** Fetch the branch-detail payload (tRPC `branch` query). */

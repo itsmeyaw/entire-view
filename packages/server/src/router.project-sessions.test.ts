@@ -27,4 +27,9 @@ describe("project-first tRPC queries", () => {
       refresh: expect.objectContaining({ state: "connected" }), warnings: expect.any(Array),
     }));
   });
+
+  test("exposes an exact logical Session detail query without checkpoint-local addressing", async () => {
+    const result = await caller.canonicalSession({ sessionId: "not-present" });
+    expect(result).toBeNull();
+  });
 });
