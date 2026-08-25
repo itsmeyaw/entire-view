@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CircleHelpIcon, CopyIcon, MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, SquareStackIcon } from "lucide-react";
 import type { LogicalSession, Project, ProjectDiagnostics } from "@entire-view/lib";
 import { fetchDiagnostics, fetchLogicalSessions, fetchProject } from "@/lib/api";
-import { subscribeToProjectChanges, subscribeToSnapshots, type ProjectChangeStreamOptions, type SubscribeToSnapshotsOptions, type SnapshotStreamHandle } from "@/lib/events";
+import { subscribeToProjectChanges, type ProjectChangeStreamOptions, type SubscribeToSnapshotsOptions, type SnapshotStreamHandle } from "@/lib/events";
 import { copyText } from "@/lib/clipboard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogPortal, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -23,7 +23,7 @@ export function ProjectShell({
   fetchProject: loadProject = fetchProject,
   fetchSessions: loadSessions = fetchLogicalSessions,
   fetchDiagnostics: loadDiagnostics = fetchDiagnostics,
-  subscribeToSnapshots: subscribe = subscribeToSnapshots,
+  subscribeToSnapshots: legacySubscribe,
   subscribeToProjectChanges: subscribeChanges = subscribeToProjectChanges,
   navigate = () => {},
 }: ProjectShellProps) {
@@ -50,7 +50,8 @@ export function ProjectShell({
   }, [loadProject, loadSessions]);
   useEffect(() => { loadDiagnostics().then(setDiagnostics).catch(() => undefined); }, [loadDiagnostics]);
   useEffect(() => {
-    const stream = subscribe({ onSnapshot: () => {
+    if (!legacySubscribe) return;
+    const stream = legacySubscribe({ onSnapshot: () => {
       loadSessions().then((result) => {
         setSessions(result.sessions);
         setSessionWarnings(result.warnings);
@@ -58,7 +59,7 @@ export function ProjectShell({
        }).catch(() => setConnection("reconnecting"));
      }, onStatus: (status) => { if (status === "reconnecting") setConnection("reconnecting"); } });
     return () => stream.close();
-  }, [loadSessions, subscribe]);
+  }, [legacySubscribe, loadSessions]);
   useEffect(() => {
     const stream = subscribeChanges({
       onChange: (change) => {
