@@ -38,6 +38,13 @@ export interface RunResult {
 /** Default port for the dev/prod server (arbitrary, memorable, unprivileged). */
 export const DEFAULT_PORT = 4517;
 
+function configuredPort(): number {
+  const value = Number.parseInt(process.env.ENTIRE_VIEW_PORT ?? "", 10);
+  return Number.isInteger(value) && value >= 0 && value <= 65535
+    ? value
+    : DEFAULT_PORT;
+}
+
 /**
  * Verify the cwd is a git repo and start the server. Does not print or exit;
  * returns a structured result for the caller (and tests) to act on.
@@ -48,7 +55,7 @@ export async function run(options: RunOptions = {}): Promise<RunResult> {
   }
 
   const cwd = options.cwd ?? process.cwd();
-  const port = options.port ?? DEFAULT_PORT;
+  const port = options.port ?? configuredPort();
 
   const repoRoot = await resolveRepoRoot(cwd);
   if (repoRoot === undefined) {
