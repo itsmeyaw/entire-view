@@ -22,6 +22,9 @@ dist-archives
 # packages/frontend/scripts/embed-codegen.ts after `vite build`.
 packages/server/src/embed/manifest.generated.ts
 
+# Playwright run artifacts.
+test-results/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
