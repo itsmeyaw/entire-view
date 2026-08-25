@@ -581,6 +581,14 @@ export interface Project {
   remote?: { owner: string; name: string };
 }
 
+/** A ref that reaches a logical session, plus its checked-out worktree when known. */
+export interface BranchContext {
+  /** Short local or remote ref name; absent for a detached worktree. */
+  ref?: string;
+  /** Absolute worktree path when this context is checked out locally. */
+  worktreePath?: string;
+}
+
 /** A repository-wide projection of one or more checkpoint-scoped segments. */
 export interface LogicalSession {
   /** Exact session ID, or the stable `checkpointId:index` anonymous identity. */
@@ -590,7 +598,7 @@ export interface LogicalSession {
   title: string;
   agent?: string;
   model?: string;
-  branchContexts: string[];
+  branchContexts: BranchContext[];
   checkpointCount: number;
   status: "committed" | "live";
   degraded: boolean;
