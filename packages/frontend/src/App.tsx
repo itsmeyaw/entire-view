@@ -1,7 +1,10 @@
-import { Dashboard } from "./Dashboard";
+import { ProjectShell } from "./ProjectShell";
 
 function App() {
-  return <Dashboard />;
+  if (window.location.pathname !== "/sessions") {
+    window.history.replaceState({}, "", "/sessions");
+  }
+  return <ProjectShell />;
 }
 
 export default App;

@@ -14,6 +14,8 @@ import type {
   BranchDetail,
   DomainSnapshot,
   LandingCommit,
+  LogicalSession,
+  Project,
   Transcript,
 } from "@entire-view/lib";
 import { trpc } from "./trpc";
@@ -21,6 +23,17 @@ import { trpc } from "./trpc";
 /** Fetch the current domain snapshot (tRPC `snapshot` query). */
 export async function fetchSnapshot(): Promise<DomainSnapshot> {
   return trpc.snapshot.query();
+}
+
+export async function fetchProject(): Promise<Project> {
+  return trpc.project.query();
+}
+
+export async function fetchLogicalSessions(): Promise<{
+  sessions: LogicalSession[];
+  warnings: string[];
+}> {
+  return trpc.sessions.query({ limit: 100 });
 }
 
 /** Fetch the branch-detail payload (tRPC `branch` query). */
