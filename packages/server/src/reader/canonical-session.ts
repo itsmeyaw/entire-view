@@ -53,8 +53,10 @@ export function projectSessionMarkers(canonical: Transcript, segments: Session[]
 
 /** Read an independently inspectable committed logical Session by its exact raw ID. */
 export async function readCanonicalSession(repoRoot: string, sessionId: string): Promise<CanonicalSession | undefined> {
-  const result = await readLogicalSessions(repoRoot, 200);
-  const logical = result.sessions.find((session) => session.sessionId === sessionId && session.status === "committed");
+  const result = await readLogicalSessions(repoRoot, 10_000);
+  // A committed Session can still be live; its persisted segments remain the
+  // canonical detail while the event stream refreshes this route as it lands.
+  const logical = result.sessions.find((session) => session.sessionId === sessionId);
   if (!logical || logical.segments.length === 0) return undefined;
   const candidates = await Promise.all(logical.segments.map((segment) => readSessionTranscript(repoRoot, segment.checkpointId, segment.index)));
   const transcript = chooseCanonicalTranscript(candidates);
