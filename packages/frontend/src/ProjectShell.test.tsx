@@ -81,10 +81,24 @@ describe("ProjectShell", () => {
   });
 });
 
-test("keeps visible session contents while a live refresh fails", async () => {
+test("keeps visible session contents while reconnecting and a live refresh fails", async () => {
   let push: (() => void) | undefined;
-  const page = render(<ProjectShell fetchProject={() => Promise.resolve(project)} fetchSessions={() => Promise.resolve({ sessions: [session], warnings: [] })} subscribeToSnapshots={({ onSnapshot }: SubscribeToSnapshotsOptions) => { push = () => onSnapshot({} as never); return { close() {} }; }} />);
+  let reconnect: (() => void) | undefined;
+  let calls = 0;
+  const page = render(<ProjectShell fetchProject={() => Promise.resolve(project)} fetchSessions={() => {
+    calls += 1;
+    return calls === 1 ? Promise.resolve({ sessions: [session], warnings: [] }) : Promise.reject(new Error("disconnected"));
+  }} subscribeToSnapshots={({ onSnapshot, onStatus }: SubscribeToSnapshotsOptions) => {
+    push = () => onSnapshot({} as never);
+    reconnect = () => onStatus("reconnecting");
+    return { close() {} };
+  }} />);
   await page.findByText(session.title);
-  await act(async () => push?.());
+  await act(async () => {
+    reconnect?.();
+    push?.();
+    await Promise.resolve();
+  });
   expect(page.getByText(session.title)).toBeTruthy();
+  expect(page.getByRole("status").textContent).toContain("Showing stale content while reconnecting");
 });
