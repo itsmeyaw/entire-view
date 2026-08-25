@@ -581,6 +581,24 @@ export interface Project {
   remote?: { owner: string; name: string };
 }
 
+/** Read-only technical context used to explain a degraded local Project. */
+export interface ProjectDiagnostics {
+  repoPath: string;
+  remote?: string;
+  branch?: string;
+  worktrees: { path: string; branch?: string }[];
+  formatVersions: string[];
+  refresh: { state: "connected" | "reconnecting" | "unavailable"; lastRefreshedAt?: string };
+  warnings: { entity: string; identifiers: string[]; message: string }[];
+}
+
+/** A single repository event stream payload. Revisions increase for this server process. */
+export interface ProjectChange {
+  revision: number;
+  scopes: ("project" | "sessions" | "snapshot")[];
+  at: number;
+}
+
 /** A ref that reaches a logical session, plus its checked-out worktree when known. */
 export interface BranchContext {
   /** Short local or remote ref name; absent for a detached worktree. */
