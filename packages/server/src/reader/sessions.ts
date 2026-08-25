@@ -255,8 +255,8 @@ export async function readSessions(
   }
 
   const sessions: Session[] = [];
-  for (const index of indices) {
-    const session = await readSessionMeta(repoRoot, checkpointId, index);
+  const parsed = await Promise.all(indices.map(async (index) => ({ index, session: await readSessionMeta(repoRoot, checkpointId, index) })));
+  for (const { index, session } of parsed) {
     if (session) {
       sessions.push(session);
     } else {
@@ -325,11 +325,8 @@ export async function enrichLanesWithSessions(
     if (checkpointIds.length === 0) continue;
 
     const allSessions: Session[] = [];
-    for (const checkpointId of checkpointIds) {
-      const { sessions, warnings: sessionWarnings } = await readSessions(
-        repoRoot,
-        checkpointId,
-      );
+    const results = await Promise.all(checkpointIds.map((checkpointId) => readSessions(repoRoot, checkpointId)));
+    for (const { sessions, warnings: sessionWarnings } of results) {
       allSessions.push(...sessions);
       if (sessionWarnings.length > 0) {
         lane.warnings = [...(lane.warnings ?? []), ...sessionWarnings];

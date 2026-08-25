@@ -14,7 +14,7 @@
     "start": "bun run --cwd packages/server start",
     "typecheck": "tsc -p packages/lib/tsconfig.json && tsc -p packages/server/tsconfig.json && tsc -p packages/frontend/tsconfig.json",
     "lint": "oxlint",
-    "test": "bun test",
+    "test": "bun test packages",
     "test:browser": "bun run build:binary -- --target darwin-arm64 && playwright test"
   },
   "devDependencies": {
