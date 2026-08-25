@@ -151,6 +151,13 @@ export function parseSessionMetadata(
   }
   if (typeof parsed.strategy === "string") session.strategy = parsed.strategy;
   if (typeof parsed.created_at === "string") session.createdAt = parsed.created_at;
+  for (const field of ["first_prompt", "initial_prompt", "last_prompt", "prompt"] as const) {
+    if (typeof parsed[field] === "string" && parsed[field].trim()) {
+      session.prompt = parsed[field].trim();
+      break;
+    }
+  }
+  if (typeof parsed.intent === "string" && parsed.intent.trim()) session.intent = parsed.intent.trim();
   if (Array.isArray(parsed.files_touched)) {
     session.filesTouched = parsed.files_touched.filter(
       (f): f is string => typeof f === "string",

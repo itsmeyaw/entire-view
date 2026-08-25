@@ -433,6 +433,9 @@ export interface Session {
   attribution?: Attribution;
   /** Per-session soft-degradation flags (unparseable/unknown metadata). */
   warnings?: string[];
+  /** Best-effort recorded prompt/intent metadata for deterministic display titles. */
+  prompt?: string;
+  intent?: string;
 }
 
 /** Discriminant for the ordered blocks that make up a chat-style transcript. */
@@ -582,6 +585,8 @@ export interface Project {
 export interface LogicalSession {
   /** Exact session ID, or the stable `checkpointId:index` anonymous identity. */
   id: string;
+  /** Original non-empty entire session id; absent for anonymous segments. */
+  sessionId?: string;
   title: string;
   agent?: string;
   model?: string;

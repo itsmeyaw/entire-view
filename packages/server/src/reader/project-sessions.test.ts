@@ -11,9 +11,9 @@ describe("groupSessionSegments", () => {
     ]);
 
     expect(sessions).toEqual([
-      expect.objectContaining({ id: "same", checkpointCount: 2, degraded: false }),
-      expect.objectContaining({ id: "checkpoint-a:2", checkpointCount: 1, degraded: true }),
-      expect.objectContaining({ id: "checkpoint-b:2", checkpointCount: 1, degraded: true }),
+      expect.objectContaining({ id: "session:same", checkpointCount: 2, degraded: false }),
+      expect.objectContaining({ id: "anonymous:checkpoint-a:2", checkpointCount: 1, degraded: true }),
+      expect.objectContaining({ id: "anonymous:checkpoint-b:2", checkpointCount: 1, degraded: true }),
     ]);
   });
 
@@ -22,6 +22,6 @@ describe("groupSessionSegments", () => {
       { checkpointId: "checkpoint-a", index: 0, sessionId: "same" },
       { checkpointId: "checkpoint-a", index: 0, sessionId: "same" },
     ]);
-    expect(sessions).toEqual([expect.objectContaining({ id: "same", checkpointCount: 1 })]);
+    expect(sessions).toEqual([expect.objectContaining({ id: "session:same", checkpointCount: 1 })]);
   });
 });
