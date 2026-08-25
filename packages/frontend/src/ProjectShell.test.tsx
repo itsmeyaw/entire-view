@@ -88,6 +88,105 @@ describe("ProjectShell", () => {
     await page.findByText(nextSession.title);
     expect(page.getByText(session.title)).toBeTruthy();
   });
+
+  test("serializes accessible search and filters into a linkable Sessions URL", async () => {
+    const navigations: string[] = [];
+    const page = render(<ProjectShell
+      fetchProject={() => Promise.resolve(project)}
+      fetchSessions={() => Promise.resolve({ sessions: [], warnings: [] })}
+      subscribeToSnapshots={noSnapshotSubscription}
+      navigate={(path) => navigations.push(path)}
+    />);
+    await page.findByText("No committed sessions found.");
+    fireEvent.change(page.getByRole("searchbox", { name: "Search Sessions" }), { target: { value: "reader" } });
+    fireEvent.change(page.getByRole("textbox", { name: "Branch Context" }), { target: { value: "main, feature/work" } });
+    fireEvent.change(page.getByRole("textbox", { name: "Agent" }), { target: { value: "Claude" } });
+    fireEvent.change(page.getByRole("textbox", { name: "Model" }), { target: { value: "opus" } });
+    fireEvent.click(page.getByRole("button", { name: "Apply filters" }));
+
+    expect(navigations).toEqual(["/sessions?q=reader&branch=main&branch=feature%2Fwork&agent=Claude&model=opus"]);
+  });
+
+  test("replays bounded pages for a copied URL with its loaded-through cursor", async () => {
+    const nextSession: LogicalSession = { ...session, id: "session-next", title: "Next session" };
+    const requests: unknown[] = [];
+    const page = render(<ProjectShell
+      fetchProject={() => Promise.resolve(project)}
+      fetchSessions={(input = {}) => {
+        requests.push(input);
+        return Promise.resolve(input.cursor
+          ? { sessions: [nextSession], warnings: [] }
+          : { sessions: [session], warnings: [], nextCursor: session.id });
+      }}
+      locationSearch="?q=reader&branch=main&cursor=session-next"
+      subscribeToSnapshots={noSnapshotSubscription}
+    />);
+
+    await page.findByText(nextSession.title);
+    expect(page.getByText(session.title)).toBeTruthy();
+    expect(requests).toEqual([
+      { search: "reader", branches: ["main"] },
+      { search: "reader", branches: ["main"], cursor: session.id },
+    ]);
+  });
+
+  test("does not duplicate a cursor page while it is loading", async () => {
+    const nextSession: LogicalSession = { ...session, id: "session-next", title: "Next session" };
+    let resolvePage: ((result: { sessions: LogicalSession[]; warnings: string[] }) => void) | undefined;
+    let calls = 0;
+    const page = render(<ProjectShell
+      fetchProject={() => Promise.resolve(project)}
+      fetchSessions={({ cursor } = {}) => {
+        calls += 1;
+        return cursor ? new Promise((resolve) => { resolvePage = resolve; }) : Promise.resolve({ sessions: [session], warnings: [], nextCursor: session.id });
+      }}
+      subscribeToSnapshots={noSnapshotSubscription}
+    />);
+
+    await page.findByText(session.title);
+    const loadMore = page.getByRole("button", { name: "Load more sessions" });
+    fireEvent.click(loadMore);
+    fireEvent.click(loadMore);
+    expect(calls).toBe(2);
+    expect(loadMore.getAttribute("disabled")).not.toBeNull();
+    await act(async () => { resolvePage?.({ sessions: [nextSession], warnings: [] }); });
+    await page.findByText(nextSession.title);
+  });
+
+  test("does not let a stale project refresh replace a newer URL query", async () => {
+    const newer: LogicalSession = { ...session, id: "session-new", title: "New query" };
+    let change: ((value: { scopes: ("sessions")[]; revision: number; at: number }) => void) | undefined;
+    let resolveInitial: ((result: { sessions: LogicalSession[]; warnings: string[] }) => void) | undefined;
+    let resolveStale: ((result: { sessions: LogicalSession[]; warnings: string[] }) => void) | undefined;
+    let calls = 0;
+    const fetchSessions = ({ search }: { search?: string } = {}) => {
+      if (search === "new") return Promise.resolve({ sessions: [newer], warnings: [] });
+      return new Promise<{ sessions: LogicalSession[]; warnings: string[] }>((resolve) => {
+        if (calls++ === 0) resolveInitial = resolve;
+        else resolveStale = resolve;
+      });
+    };
+    const view = render(<ProjectShell
+      fetchProject={() => Promise.resolve(project)}
+      fetchSessions={fetchSessions}
+      subscribeToSnapshots={noSnapshotSubscription}
+      subscribeToProjectChanges={({ onChange }) => { change = onChange as typeof change; return { close() {} }; }}
+    />);
+
+    resolveInitial?.({ sessions: [session], warnings: [] });
+    await view.findByText(session.title);
+    await act(async () => { change?.({ scopes: ["sessions"], revision: 1, at: Date.now() }); });
+    view.rerender(<ProjectShell
+      fetchProject={() => Promise.resolve(project)}
+      fetchSessions={fetchSessions}
+      locationSearch="?q=new"
+      subscribeToSnapshots={noSnapshotSubscription}
+      subscribeToProjectChanges={({ onChange }) => { change = onChange as typeof change; return { close() {} }; }}
+    />);
+    await view.findByText(newer.title);
+    await act(async () => { resolveStale?.({ sessions: [session], warnings: [] }); });
+    expect(view.queryByText(session.title)).toBeNull();
+  });
 });
 
 test("keeps visible session contents while reconnecting and a live refresh fails", async () => {

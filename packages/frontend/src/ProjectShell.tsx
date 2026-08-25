@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleHelpIcon, CopyIcon, MenuIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, SquareStackIcon } from "lucide-react";
 import type { LogicalSession, Project, ProjectDiagnostics } from "@entire-view/lib";
-import { fetchDiagnostics, fetchLogicalSessions, fetchProject } from "@/lib/api";
+import { fetchDiagnostics, fetchLogicalSessions, fetchProject, type LogicalSessionsRequest } from "@/lib/api";
 import { subscribeToProjectChanges, type ProjectChangeStreamOptions, type SubscribeToSnapshotsOptions, type SnapshotStreamHandle } from "@/lib/events";
 import { copyText } from "@/lib/clipboard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogPortal, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 type SessionsResult = { sessions: LogicalSession[]; warnings: string[]; nextCursor?: string };
-type FetchSessions = (input?: { cursor?: string }) => Promise<SessionsResult>;
+type FetchSessions = (input?: LogicalSessionsRequest) => Promise<SessionsResult>;
 
 export type ProjectShellProps = {
   fetchProject?: () => Promise<Project>;
@@ -16,8 +16,64 @@ export type ProjectShellProps = {
   fetchDiagnostics?: () => Promise<ProjectDiagnostics>;
   subscribeToSnapshots?: (options: SubscribeToSnapshotsOptions) => SnapshotStreamHandle;
   subscribeToProjectChanges?: (options: ProjectChangeStreamOptions) => SnapshotStreamHandle;
+  locationSearch?: string;
   navigate?: (path: string) => void;
 };
+
+function parseLogicalSessionsQuery(search: string): LogicalSessionsRequest {
+  const params = new URLSearchParams(search);
+  const query: LogicalSessionsRequest = {};
+  const value = (name: string) => params.get(name)?.trim() || undefined;
+  const values = (name: string) => params.getAll(name).map((item) => item.trim()).filter(Boolean);
+  const text = value("q");
+  const cursor = value("cursor");
+  const branches = values("branch");
+  const agents = values("agent");
+  const models = values("model");
+  if (text) query.search = text;
+  if (cursor) query.cursor = cursor;
+  if (branches.length) query.branches = branches;
+  if (agents.length) query.agents = agents;
+  if (models.length) query.models = models;
+  return query;
+}
+
+function serializeLogicalSessionsQuery(query: LogicalSessionsRequest): string {
+  const params = new URLSearchParams();
+  if (query.search) params.set("q", query.search);
+  for (const branch of query.branches ?? []) params.append("branch", branch);
+  for (const agent of query.agents ?? []) params.append("agent", agent);
+  for (const model of query.models ?? []) params.append("model", model);
+  if (query.cursor) params.set("cursor", query.cursor);
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+function withoutLoadedCursor(query: LogicalSessionsRequest): LogicalSessionsRequest {
+  const { cursor: _, ...filters } = query;
+  return filters;
+}
+
+async function restoreLogicalSessionPages(loadSessions: FetchSessions, query: LogicalSessionsRequest): Promise<SessionsResult> {
+  const loadedThrough = query.cursor;
+  let request = withoutLoadedCursor(query);
+  const sessions: LogicalSession[] = [];
+  const warnings: string[] = [];
+  while (true) {
+    const result = await loadSessions(request);
+    sessions.push(...result.sessions);
+    warnings.push(...result.warnings);
+    if (!loadedThrough || result.sessions.some((session) => session.id === loadedThrough) || !result.nextCursor) {
+      return { sessions, warnings, ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}) };
+    }
+    request = { ...withoutLoadedCursor(query), cursor: result.nextCursor };
+  }
+}
+
+function listValues(value: FormDataEntryValue | null): string[] | undefined {
+  const values = String(value ?? "").split(",").map((item) => item.trim()).filter(Boolean);
+  return values.length ? values : undefined;
+}
 
 export function ProjectShell({
   fetchProject: loadProject = fetchProject,
@@ -25,6 +81,7 @@ export function ProjectShell({
   fetchDiagnostics: loadDiagnostics = fetchDiagnostics,
   subscribeToSnapshots: legacySubscribe,
   subscribeToProjectChanges: subscribeChanges = subscribeToProjectChanges,
+  locationSearch = window.location.search,
   navigate = () => {},
 }: ProjectShellProps) {
   const [project, setProject] = useState<Project>();
@@ -36,48 +93,69 @@ export function ProjectShell({
   const [connection, setConnection] = useState<"connected" | "reconnecting" | "unavailable">("connected");
   const [diagnostics, setDiagnostics] = useState<ProjectDiagnostics>();
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
+  const sessionRequest = useRef(0);
   useEffect(() => {
     let active = true;
-    Promise.all([loadProject(), loadSessions()]).then(([nextProject, nextSessions]) => {
-      if (!active) return;
+    const request = ++sessionRequest.current;
+    const query = parseLogicalSessionsQuery(locationSearch);
+    Promise.all([loadProject(), restoreLogicalSessionPages(loadSessions, query)]).then(([nextProject, nextSessions]) => {
+      if (!active || request !== sessionRequest.current) return;
       setProject(nextProject);
       setSessions(nextSessions.sessions);
       setSessionWarnings(nextSessions.warnings);
       setNextCursor(nextSessions.nextCursor);
      }).catch(() => active && setConnection("reconnecting"));
     return () => { active = false; };
-  }, [loadProject, loadSessions]);
+  }, [loadProject, loadSessions, locationSearch]);
   useEffect(() => { loadDiagnostics().then(setDiagnostics).catch(() => undefined); }, [loadDiagnostics]);
   useEffect(() => {
     if (!legacySubscribe) return;
+    let active = true;
     const stream = legacySubscribe({ onSnapshot: () => {
-      loadSessions().then((result) => {
+      if (!active) return;
+      const request = ++sessionRequest.current;
+      restoreLogicalSessionPages(loadSessions, parseLogicalSessionsQuery(locationSearch)).then((result) => {
+        if (!active || request !== sessionRequest.current) return;
         setSessions(result.sessions);
         setSessionWarnings(result.warnings);
         setNextCursor(result.nextCursor);
        }).catch(() => setConnection("reconnecting"));
      }, onStatus: (status) => { if (status === "reconnecting") setConnection("reconnecting"); } });
-    return () => stream.close();
-  }, [legacySubscribe, loadSessions]);
+     return () => { active = false; stream.close(); };
+  }, [legacySubscribe, loadSessions, locationSearch]);
   useEffect(() => {
+    let active = true;
     const stream = subscribeChanges({
       onChange: (change) => {
         if (!change.scopes.includes("sessions")) return;
-        loadSessions().then((result) => { setSessions(result.sessions); setSessionWarnings(result.warnings); setNextCursor(result.nextCursor); setConnection("connected"); }).catch(() => setConnection("reconnecting"));
+        const request = ++sessionRequest.current;
+        restoreLogicalSessionPages(loadSessions, parseLogicalSessionsQuery(locationSearch)).then((result) => {
+          if (!active || request !== sessionRequest.current) return;
+          setSessions(result.sessions); setSessionWarnings(result.warnings); setNextCursor(result.nextCursor); setConnection("connected");
+        }).catch(() => { if (active && request === sessionRequest.current) setConnection("reconnecting"); });
       },
       onStatus: (status) => { const next = status === "unavailable" ? "unavailable" : status === "connected" ? "connected" : "reconnecting"; setConnection(next); },
     });
-    return () => stream.close();
-  }, [loadSessions, subscribeChanges]);
+    return () => { active = false; stream.close(); };
+  }, [loadSessions, locationSearch, subscribeChanges]);
   const loadMore = () => {
-    if (!nextCursor) return;
-    loadSessions({ cursor: nextCursor }).then((result) => {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    const request = ++sessionRequest.current;
+    const query = parseLogicalSessionsQuery(locationSearch);
+    loadSessions({ ...withoutLoadedCursor(query), cursor: nextCursor }).then((result) => {
+      if (request !== sessionRequest.current) return;
       setSessions((current) => [...(current ?? []), ...result.sessions]);
       setSessionWarnings((current) => [...current, ...result.warnings]);
       setNextCursor(result.nextCursor);
-    }).catch(() => setConnection("reconnecting"));
+      const loadedThrough = result.sessions.at(-1)?.id;
+      if (loadedThrough) navigate(`/sessions${serializeLogicalSessionsQuery({ ...withoutLoadedCursor(query), cursor: loadedThrough })}`);
+    }).catch(() => { if (request === sessionRequest.current) setConnection("reconnecting"); }).finally(() => setLoadingMore(false));
   };
+  const query = parseLogicalSessionsQuery(locationSearch);
+  const updateQuery = (next: LogicalSessionsRequest) => navigate(`/sessions${serializeLogicalSessionsQuery(next)}`);
 
   return <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
     <header className="flex h-13 items-center gap-3 border-b px-4">
@@ -105,7 +183,7 @@ export function ProjectShell({
         <Button variant="ghost" size="icon" aria-label={collapsed ? "Expand Project navigation" : "Collapse Project navigation"} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}</Button>
         {!collapsed && <Navigation navigate={navigate} />}
       </aside>
-       <main className="min-w-0 flex-1 p-4 sm:p-6"><h1 className="text-xl font-semibold">Sessions</h1><p className="mt-1 text-sm text-muted-foreground">Repository-wide logical sessions</p><SessionWarnings warnings={sessionWarnings} /><SessionList sessions={sessions} navigate={navigate} />{nextCursor && <Button className="mt-4" variant="outline" onClick={loadMore}>Load more sessions</Button>}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6"><h1 className="text-xl font-semibold">Sessions</h1><p className="mt-1 text-sm text-muted-foreground">Repository-wide logical sessions</p><SessionQueryControls query={query} onChange={updateQuery} /><SessionWarnings warnings={sessionWarnings} /><SessionList sessions={sessions} navigate={navigate} />{nextCursor && <Button className="mt-4" variant="outline" disabled={loadingMore} onClick={loadMore}>Load more sessions</Button>}</main>
     </div>
   </div>;
 }
@@ -124,6 +202,21 @@ function Navigation({ navigate, onNavigate }: { navigate: (path: string) => void
 function SessionWarnings({ warnings }: { warnings: string[] }) {
   if (warnings.length === 0) return null;
   return <details className="mt-4 rounded-md border border-amber-500/30 px-3 py-2 text-sm" role="alert" aria-label="Session data warnings"><summary>Some session data could not be read</summary><ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">{warnings.slice(0, 3).map((warning) => <li key={warning}>{warning}</li>)}</ul></details>;
+}
+
+function SessionQueryControls({ query, onChange }: { query: LogicalSessionsRequest; onChange: (query: LogicalSessionsRequest) => void }) {
+  return <form key={serializeLogicalSessionsQuery(query)} className="mt-5 grid gap-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const search = String(values.get("search") ?? "").trim() || undefined;
+    onChange({ search, branches: listValues(values.get("branches")), agents: listValues(values.get("agents")), models: listValues(values.get("models")) });
+  }}>
+    <label className="grid gap-1 text-sm">Search Sessions<input className="h-9 min-w-0 rounded-md border bg-background px-2" name="search" type="search" defaultValue={query.search} placeholder="Title, ID, prompt, checkpoint" /></label>
+    <label className="grid gap-1 text-sm">Branch Context<input className="h-9 min-w-0 rounded-md border bg-background px-2" name="branches" defaultValue={query.branches?.join(", ")} placeholder="main, feature/work" /></label>
+    <label className="grid gap-1 text-sm">Agent<input className="h-9 min-w-0 rounded-md border bg-background px-2" name="agents" defaultValue={query.agents?.join(", ")} placeholder="Claude" /></label>
+    <label className="grid gap-1 text-sm">Model<input className="h-9 min-w-0 rounded-md border bg-background px-2" name="models" defaultValue={query.models?.join(", ")} placeholder="opus" /></label>
+    <div className="flex gap-2 sm:col-span-2 lg:col-span-4"><Button type="submit" size="sm">Apply filters</Button><Button type="button" size="sm" variant="outline" onClick={() => onChange({})}>Clear filters</Button></div>
+  </form>;
 }
 
 function branchContextLabel(session: LogicalSession): string | undefined {
