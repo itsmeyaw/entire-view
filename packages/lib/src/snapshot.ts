@@ -425,6 +425,10 @@ export interface Session {
   strategy?: string;
   /** ISO 8601 creation timestamp, when parseable. */
   createdAt?: string;
+  /** ISO 8601 completion timestamp, when recorded. */
+  completedAt?: string;
+  /** Recorded human contributor, when the format supplies one. */
+  contributor?: string;
   /** Full token breakdown for the session, when present. */
   tokenUsage?: TokenUsage;
   /** Files this session touched (merged list from metadata), when present. */
@@ -621,6 +625,29 @@ export interface LogicalSession {
   status: "committed" | "live";
   degraded: boolean;
   segments: Session[];
+}
+
+/** A checkpoint boundary projected onto a canonical logical-session transcript. */
+export interface SessionTimelineMarker {
+  kind: "checkpoint" | "landing-commit";
+  checkpointId: string;
+  /** The item index after which this marker belongs, when the boundary is known. */
+  afterItem: number;
+  /** False means the reader retained the marker but could not prove its position. */
+  positioned: boolean;
+  label: string;
+}
+
+/** One independently inspectable, committed logical Session. */
+export interface CanonicalSession {
+  sessionId: string;
+  title: string;
+  transcript: Transcript;
+  markers: SessionTimelineMarker[];
+  checkpointCount: number;
+  agents: string[];
+  models: string[];
+  warnings: string[];
 }
 
 /* === end #7 live sessions block ========================================== */

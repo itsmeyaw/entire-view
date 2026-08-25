@@ -28,6 +28,7 @@ import { readLandingCommit } from "./reader/git-context";
 import { readSessionTranscript } from "./reader/sessions";
 import { readLogicalSessions, readProject } from "./reader/project-sessions";
 import { readDiagnostics } from "./reader/diagnostics";
+import { readCanonicalSession } from "./reader/canonical-session";
 import { createChangeStream } from "./watch";
 import { buildEditorCommand, resolveRepoFile } from "./open-file";
 
@@ -72,6 +73,14 @@ export const appRouter = router({
       }
     } finally { unsubscribe(); stream.close(); }
   }),
+
+  /** Canonical committed logical Session, addressed by its repository-wide raw ID. */
+  canonicalSession: publicProcedure
+    .input(z.object({ sessionId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      const repoRoot = (await resolveRepoRoot(ctx.repoDir)) ?? ctx.repoDir;
+      return (await readCanonicalSession(repoRoot, input.sessionId)) ?? null;
+    }),
 
   /** The current whole-repo snapshot (was `GET /api/snapshot`). */
   snapshot: publicProcedure.query(({ ctx }) => readSnapshot(ctx.repoDir)),
