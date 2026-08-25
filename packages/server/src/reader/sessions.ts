@@ -151,6 +151,12 @@ export function parseSessionMetadata(
   }
   if (typeof parsed.strategy === "string") session.strategy = parsed.strategy;
   if (typeof parsed.created_at === "string") session.createdAt = parsed.created_at;
+  for (const field of ["completed_at", "ended_at", "finished_at"] as const) {
+    if (typeof parsed[field] === "string") { session.completedAt = parsed[field]; break; }
+  }
+  for (const field of ["contributor", "user", "author"] as const) {
+    if (typeof parsed[field] === "string" && parsed[field].trim()) { session.contributor = parsed[field].trim(); break; }
+  }
   for (const field of ["first_prompt", "initial_prompt", "last_prompt", "prompt"] as const) {
     if (typeof parsed[field] === "string" && parsed[field].trim()) {
       session.prompt = parsed[field].trim();

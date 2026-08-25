@@ -425,6 +425,10 @@ export interface Session {
   strategy?: string;
   /** ISO 8601 creation timestamp, when parseable. */
   createdAt?: string;
+  /** ISO 8601 completion timestamp, when recorded. */
+  completedAt?: string;
+  /** Recorded human contributor, when the format supplies one. */
+  contributor?: string;
   /** Full token breakdown for the session, when present. */
   tokenUsage?: TokenUsage;
   /** Files this session touched (merged list from metadata), when present. */
